@@ -1,7 +1,8 @@
 # Übergabe
 
 ## Ziel der Sitzung
-Phase 2 von EchoWP-Texter: digitale Signatur, Texterkennung, Lesezeichen, Kommentarliste, Update-Hinweis (Version 1.0.0).
+Phase 2 von EchoWP-Texter (digitale Signatur, Texterkennung, Lesezeichen, Kommentarliste, Update-Hinweis), Version 1.0.0,
+kleinerer Installer, Android-App.
 
 ## Erledigt
 - Phase 1 (PR #1) in `main` gemergt.
@@ -14,11 +15,16 @@ Phase 2 von EchoWP-Texter: digitale Signatur, Texterkennung, Lesezeichen, Kommen
 - Update-Hinweis (`src/main/updates.cjs`): GitHub-API „releases/latest“, nur Hinweis + Link, kein Auto-Install.
 - Oberfläche: Seitenleiste mit Reitern (Seiten/Lesezeichen/Kommentare), Signatur-Plakette in der Statusleiste, Warnung vor
   Änderungen an signierten Dokumenten, Scan-Hinweis beim Öffnen, Update-Leiste.
+- Installer verkleinert (Programmpaket 83 → 36 MB); `test/packaged.test.cjs` prüft das gepackte Programm in CI.
+- Android-App `mobile/` (Flutter 3.50, pdfrx): Anzeige, Suche, Inhaltsverzeichnis, Passwort, Teilen, „Öffnen mit“ (Kanal
+  `echowp/intent` in `tool/patch_android.py`), KI wie Windows (HTTP, Schlüssel im Keystore), Update-Hinweis über Release-Asset
+  `EchoWP-Texter.apk`. CI `.github/workflows/android.yml`: getrennte APKs, R8, komprimierte .so → arm64-APK 12 MB. 18 Flutter-Tests.
 - Tests: 29 Kern/Unit (inkl. `test/phase2.test.cjs`) + 2 Ende-zu-Ende; gepacktes Linux-Programm (asar) zusätzlich von Hand geprüft.
 
 ## Offen / nächster Schritt
 - Jan testet 1.0.0 unter Windows; erstes GitHub-Release `v1.0.0` anlegen (Anleitung in README), damit Update-Hinweise greifen.
-- Danach (Jans Wunsch): Android-APK als eigene schlanke App (Vorschlag Flutter wie EchoWP-Mail), Funktionsumfang vorher mit Jan abstimmen.
+- Secrets `ANDROID_KEYSTORE_B64`/`_PASSWORD` fehlen noch → APK ist Testversion (Debug-Signatur). Vor Verteilung anlegen lassen.
+- Jan testet die APK am Handy (Öffnen mit, Teilen, KI); Kotlin-Teil ist nur im CI-Build geprüft.
 - Phase 3 laut README.
 
 ## Entscheidungen
@@ -32,4 +38,4 @@ Phase 2 von EchoWP-Texter: digitale Signatur, Texterkennung, Lesezeichen, Kommen
 - Texterkennung bei schiefen oder sehr schlechten Scans ungenauer; gedrehte Seiten werden über die Seitenmatrix korrekt gelegt.
 
 ## Zustand
-Branch `claude/project-thread-txwtye` (von `main` neu), PR für Phase 2.
+Branch `claude/project-thread-txwtye`, PR #2 (Windows- und Android-Build grün).
