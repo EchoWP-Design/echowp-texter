@@ -2,7 +2,7 @@
 
 # EchoWP-Texter
 
-PDF-Programm für Windows im EchoWP-Design: lesen, kommentieren, bearbeiten, schwärzen, unterschreiben –
+PDF-Programm für Windows und Android im EchoWP-Design: lesen, kommentieren, bearbeiten, schwärzen, unterschreiben –
 mit Menüband wie in Office und KI-Hilfe über Claude. Privat für Jan und Familie.
 
 **Aktuelle Version: 1.0.0**
@@ -26,7 +26,7 @@ Windows erlaubt das nur über die Einstellungen:
 Auf GitHub **Releases → Draft a new release** → bei „Choose a tag“ `v1.0.0` eintippen (immer `v` + Versionsnummer) →
 Titel z. B. „EchoWP-Texter 1.0.0“ → in die Beschreibung, was neu ist → **Publish release**. Nach ca. 5 Minuten hängt
 GitHub Actions `EchoWP-Texter-Setup.exe` an. Alle installierten Programme mit älterer Version zeigen dann beim
-Start den Hinweis „Neue Version verfügbar“.
+Start den Hinweis „Neue Version verfügbar“. Dasselbe Release bekommt auch die Android-APKs angehängt.
 
 ### Digital signieren
 
@@ -40,6 +40,24 @@ Datei gespeichert – danach nicht mehr ändern, sonst wird die Signatur ungült
 Registerkarte **KI → API-Schlüssel**: eigenen Schlüssel von [console.anthropic.com](https://console.anthropic.com/settings/keys)
 eintragen. Er wird verschlüsselt nur auf deinem PC gespeichert (an dein Windows-Konto gebunden) und nie ins Programm oder
 nach GitHub geschrieben. Für die KI wird das geöffnete PDF an die Claude API gesendet; die Kosten laufen über deinen Schlüssel.
+
+## Android-App
+
+1. Am Handy unter **Releases** die Datei `EchoWP-Texter.apk` herunterladen (vor dem ersten Release: **Actions →
+   Android-App EchoWP-Texter** → neuester grüner Lauf → Artefakt **EchoWP-Texter-Android**, ZIP entpacken).
+   Nur für sehr alte 32-Bit-Handys: `EchoWP-Texter-alte-Geraete-32bit.apk`.
+2. Öffnen → Installation aus dieser Quelle erlauben → bei Play Protect **Trotzdem installieren**.
+3. PDFs öffnen über **PDF öffnen** in der App oder in einer anderen App (Mail, Dateien, WhatsApp) über
+   **Öffnen mit / Teilen → EchoWP-Texter**.
+
+Kann: anzeigen und zoomen, Suche mit Treffern, Inhaltsverzeichnis, Gehe zu Seite, Links, Passwort-PDFs, Teilen,
+zuletzt geöffnete Dateien, KI-Hilfe (Zusammenfassen, Fristen & Beträge, einfach erklärt, Fragen; eigener
+API-Schlüssel unter Einstellungen, verschlüsselt im Android-Keystore), Hinweis auf neue Versionen.
+Bearbeiten, Schwärzen und Signieren gibt es nur in der Windows-Version.
+
+**Updates ohne Neuinstallation** brauchen einen festen Signierschlüssel: im Repo unter **Settings → Secrets and
+variables → Actions** die Secrets `ANDROID_KEYSTORE_B64` und `ANDROID_KEYSTORE_PASSWORD` anlegen (derselbe
+EchoWP-Schlüssel wie bei Mail/Trainer). Ohne sie baut GitHub eine Testversion mit Debug-Signatur.
 
 ## Funktionen
 
@@ -65,14 +83,14 @@ Strg+Z/Y rückgängig/wiederholen · Strg +/−/0 Zoom · F11 Vollbild · Esc We
 | Phase | Inhalt |
 |---|---|
 | ✓ 2 | Digitale Signatur mit Zertifikat (PAdES), OCR für Scans (Deutsch/Englisch, offline), Kommentarliste, Lesezeichen, Update-Hinweis |
-| 2b | Android-App (eigene, schlanke App im gleichen Design) |
+| ✓ 2b | Android-App (Anzeige, Suche, Inhaltsverzeichnis, Teilen, KI) |
 | 3 | Vorhandenen Text direkt im Absatz bearbeiten, Formularfelder anlegen, Vergleichen zweier PDFs, Export nach Word/Bild, KI-Formular-Ausfüllhilfe |
 | 4 | Selbst-Update (automatisch installieren), eigene Code-Signatur |
 
 ## Technik (für Entwickler)
 
 Electron · pdf.js (Anzeige/Kommentare/Formulare) · PDFium als WebAssembly (Bearbeiten/Schwärzen/Passwort) ·
-Anthropic SDK. Lizenzen: [LIZENZEN.md](LIZENZEN.md). Hinweise für Claude: [CLAUDE.md](CLAUDE.md).
+Anthropic SDK. Android: Flutter + pdfrx (PDFium) in `mobile/`, Build über `.github/workflows/android.yml`. Lizenzen: [LIZENZEN.md](LIZENZEN.md). Hinweise für Claude: [CLAUDE.md](CLAUDE.md).
 
 ```bash
 npm ci

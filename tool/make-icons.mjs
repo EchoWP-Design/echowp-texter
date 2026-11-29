@@ -101,5 +101,48 @@ ${round.replace('width="512" height="512"', 'width="200" height="200"')}
 <div><div style="display:flex;align-items:center;gap:16px"><span style="color:${Y};font-weight:900;font-size:96px;letter-spacing:-2px">Echo</span><span style="background:${Y};color:${K};font-weight:900;font-size:80px;line-height:104px;padding:0 22px;border-radius:18px">Texter</span></div>
 <div style="color:#e8e8e8;font-family:Arial,sans-serif;font-size:30px;margin-top:14px">PDF lesen, bearbeiten, schwärzen – mit KI-Hilfe</div></div></div></body></html>`);
 writeFileSync(join(root, 'branding', 'echowp-banner.png'), await page.screenshot());
+// Android (mobile/): adaptives Symbol (Vordergrund, Monochrom, Hintergrund #0A0A0A) + klassische PNGs.
+// Vordergrund auf 70 % verkleinert: alles bleibt im sicheren Kreis (66 dp von 108 dp).
+const fgArt = (c, mono) => {
+  const doc = mono
+    ? `<defs><mask id="m"><rect width="512" height="512" fill="#fff"/><g transform="translate(300,300)"><path d="M0 8 Q0 0 8 0 H58 L86 28 V112 Q86 120 78 120 H8 Q0 120 0 112 Z" fill="none" stroke="#000" stroke-width="14" stroke-linejoin="round"/><path d="M58 0 V22 Q58 28 64 28 H86" fill="none" stroke="#000" stroke-width="7"/><g stroke="#000" stroke-width="9" stroke-linecap="round"><path d="M16 52 H68"/><path d="M16 74 H68"/><path d="M16 96 H48"/></g></g></mask></defs>
+<g mask="url(#m)">${logoGroup(c)}<g transform="translate(300,300)"><path d="M0 8 Q0 0 8 0 H58 L86 28 V112 Q86 120 78 120 H8 Q0 120 0 112 Z" fill="${c}"/></g></g>`
+    : `${logoGroup(c)}${docSign(c, K)}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><g transform="translate(256,256) scale(0.7) translate(-256,-256)">${doc}</g></svg>`;
+};
+const res = join(root, 'mobile', 'android-res');
+const dens = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+for (const [d, f] of Object.entries(dens)) {
+  const dir = join(res, `mipmap-${d}`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'ic_launcher.png'), await png(round, 48 * f));
+  writeFileSync(join(dir, 'ic_launcher_round.png'), await png(round, 48 * f));
+  writeFileSync(join(dir, 'ic_launcher_foreground.png'), await png(fgArt(Y, false), 108 * f));
+  writeFileSync(join(dir, 'ic_launcher_monochrome.png'), await png(fgArt('#FFFFFF', true), 108 * f));
+}
+const adaptive = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+    <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>
+</adaptive-icon>
+`;
+mkdirSync(join(res, 'mipmap-anydpi-v26'), { recursive: true });
+writeFileSync(join(res, 'mipmap-anydpi-v26', 'ic_launcher.xml'), adaptive);
+writeFileSync(join(res, 'mipmap-anydpi-v26', 'ic_launcher_round.xml'), adaptive);
+mkdirSync(join(res, 'values'), { recursive: true });
+writeFileSync(join(res, 'values', 'ic_launcher_background.xml'), `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">${K}</color>
+</resources>
+`);
+mkdirSync(join(root, 'mobile', 'assets'), { recursive: true });
+writeFileSync(join(root, 'mobile', 'assets', 'logo.png'), await png(round, 192));
+// Prüfbild: Vordergrund mit runder und abgerundeter Maske, dazu 48 px
+const fgSvg = fgArt(Y, false).replace(/^<svg[^>]*>|<\/svg>$/g, '');
+const masked = (r) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="200" height="200"><defs><clipPath id="c${r}"><rect width="512" height="512" rx="${r}"/></clipPath></defs><g clip-path="url(#c${r})"><rect width="512" height="512" fill="${K}"/>${fgSvg}</g></svg>`;
+await page.setViewportSize({ width: 720, height: 260 });
+await page.setContent(`<html><body style="margin:0;display:flex;gap:30px;align-items:center;padding:30px;background:#7a7a7a">${masked(256)}${masked(90)}${masked(256).replace('width="200" height="200"', 'width="48" height="48"')}${fgArt('#FFFFFF', true).replace('width="512" height="512"', 'width="200" height="200"')}</body></html>`);
+writeFileSync(join(out, '00_android-vorschau.png'), await page.screenshot());
 await browser.close();
 console.log('Symbole erzeugt in', out);
