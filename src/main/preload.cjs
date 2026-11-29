@@ -27,6 +27,18 @@ contextBridge.exposeInMainWorld('echo', {
 
   op: (name, args, password) => invoke('pdf:op', name, args, password),
 
+  signStatus: () => invoke('sign:status'),
+  pickCert: () => invoke('sign:pickCert'),
+  certInfo: (pw) => invoke('sign:certInfo', pw),
+  createCert: (o) => invoke('sign:create', o),
+  signPdf: (bytes, o) => invoke('sign:sign', bytes, o),
+
+  ocr: (bytes, o, pw) => invoke('ocr:run', bytes, o, pw),
+  onOcrProgress: (fn) => ipcRenderer.on('ocr:progress', (_e, p) => fn(p)),
+
+  checkUpdate: () => invoke('updates:check'),
+  openUpdate: (url) => invoke('updates:open', url),
+
   getSettings: () => invoke('settings:get'),
   setSettings: (p) => invoke('settings:set', p),
   setApiKey: (k) => invoke('settings:setApiKey', k),

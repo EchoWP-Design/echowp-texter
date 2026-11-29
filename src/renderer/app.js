@@ -8,6 +8,7 @@ import { Thumbs } from './thumbs.js';
 import { AiPanel } from './ai-panel.js';
 import { drawSignature } from './signature.js';
 import { printDocument } from './print.js';
+import { OutlinePanel, CommentsPanel } from './panels.js';
 
 const { AnnotationEditorType, AnnotationEditorParamsType, AnnotationMode } = pdfjsLib;
 pdfjsLib.GlobalWorkerOptions.workerSrc = './pdfjs/pdf.worker.mjs';
@@ -32,6 +33,10 @@ const state = {
   pendingImage: null,
   color: '#E11D48',
   settings: {},
+  side: 'pages', // pages | outline | comments
+  signatures: [], // Ergebnis der Signaturprüfung des geladenen Dokuments
+  signWarned: false,
+  update: null,
 };
 const MAX_UNDO = 25;
 
@@ -60,6 +65,17 @@ const thumbs = new Thumbs($('#thumbs'), {
   onSelect: (n) => ($('#selInfo').textContent = n > 1 ? `${n} ausgewählt` : ''),
 });
 const aiPanel = new AiPanel($('#aiPanel'), { getDoc: aiDocument, getSelection: selectedText });
+const outline = new OutlinePanel($('#outlinePane'), {
+  onGoto: (i) => (viewer.currentPageNumber = i + 1),
+  onChange: (tree) => runOp('Lesezeichen geändert', 'setOutline', [tree]),
+  currentPage: () => viewer.currentPageNumber - 1,
+  ask: async (title, value) => (await form({ title, fields: [{ id: 't', label: 'Titel', value }], ok: 'OK' }))?.t?.trim(),
+});
+const comments = new CommentsPanel($('#commentsPane'), {
+  onGoto: (c) => gotoRect(c.page, c.rect),
+  onEdit: editComment,
+  onDelete: deleteComment,
+});
 
 eventBus.on('pagesinit', () => {
   viewer.currentScaleValue = 'auto';
@@ -164,6 +180,12 @@ async function loadPdf(bytes, { name, path, password = '', restore = null, keepH
   if (old && old !== pdf) (old.loadingTask || old).destroy?.();
   updateTitle();
   updateCommands();
+  if (!keepHistory) {
+    state.signWarned = false;
+    scanHint(pdf);
+  }
+  refreshSide();
+  checkSignatures(data);
   return true;
 }
 
@@ -209,6 +231,7 @@ async function currentBytes() {
 /** PDF-Operation im Hauptprozess ausführen und Ergebnis neu laden. */
 async function runOp(label, name, args = [], { reload = true, pageAfter = null } = {}) {
   if (!state.pdf) return null;
+  if (reload && !(await confirmBreakSignature())) return null;
   return busy(`${label} …`, async () => {
     const before = await currentBytes();
     const res = await echo.op(name, [before, ...args], state.password);
@@ -310,7 +333,7 @@ const EDITOR_TOOLS = {
   freetext: AnnotationEditorType.FREETEXT,
   stamp: AnnotationEditorType.STAMP,
 };
-const REGION_TOOLS = ['redact', 'replacetext', 'image', 'signature', 'addtext'];
+const REGION_TOOLS = ['redact', 'replacetext', 'image', 'signature', 'addtext', 'certsign'];
 const HINTS = {
   hand: 'Ziehen zum Verschieben der Ansicht',
   highlight: 'Text mit der Maus überstreichen, um ihn zu markieren',
@@ -322,6 +345,7 @@ const HINTS = {
   addtext: 'Auf die Stelle klicken, an der der Text stehen soll',
   image: 'Bereich für das Bild aufziehen (oder klicken)',
   signature: 'Bereich für die Unterschrift aufziehen (oder klicken)',
+  certsign: 'Bereich für die digitale Signatur aufziehen (oder klicken)',
 };
 
 function setTool(tool, silent = false) {
@@ -431,6 +455,12 @@ function toPdfRect(pv, x0, y0, x1, y1) {
 }
 
 async function regionDone(tool, page, rect, point, click) {
+  if (tool === 'certsign') {
+    setTool('select');
+    const r = click ? { x: point.x, y: point.y - 60, width: 200, height: 60 } : rect;
+    if (r.width < 60 || r.height < 25) return toast('Der Bereich ist zu klein. Bitte etwas größer aufziehen (oder einfach klicken).');
+    return certSign({ page, rect: r });
+  }
   if (tool === 'redact') {
     if (click) return;
     state.redactions.push({ page, rect });
@@ -907,6 +937,362 @@ async function rewriteSelection(style) {
   aiPanel.rewrite(text, style);
 }
 
+
+// ---------- Digitale Signatur ----------
+/** Vor Änderungen an signierten Dokumenten warnen (einmal pro Dokument). */
+async function confirmBreakSignature() {
+  if (!state.signatures.some((x) => x.intact) || state.signWarned) return true;
+  const ok = await confirm(
+    'Dokument ist digital signiert',
+    'Wenn du das Dokument jetzt änderst, wird die vorhandene Signatur <b>ungültig</b>. Tipp: Änderungen an einer Kopie vornehmen.<br><br>Trotzdem ändern?',
+    'Trotzdem ändern',
+    true,
+  );
+  if (ok) state.signWarned = true;
+  return ok;
+}
+
+let sigSeq = 0;
+async function checkSignatures(data) {
+  const seq = ++sigSeq;
+  state.signatures = [];
+  showSigBadge();
+  // Schnelltest ohne Aufwand: kommt „/ByteRange“ überhaupt vor?
+  if (!new TextDecoder('latin1').decode(data).includes('/ByteRange')) return;
+  const res = await echo.op('verifySignatures', [data]);
+  if (seq !== sigSeq || !res.ok) return;
+  state.signatures = res.result;
+  showSigBadge();
+}
+
+function sigSummary() {
+  const list = state.signatures;
+  if (!list.length) return null;
+  if (list.some((x) => !x.intact)) return { cls: 'bad', text: 'Signatur ungültig' };
+  if (list.every((x) => x.trusted)) return { cls: 'good', text: list.length > 1 ? `${list.length} gültige Signaturen` : 'Gültig signiert' };
+  return { cls: 'warn', text: list.length > 1 ? `${list.length} Signaturen (Aussteller nicht geprüft)` : 'Signiert (Aussteller nicht geprüft)' };
+}
+
+function showSigBadge() {
+  const b = $('#sigBadge');
+  const sum = sigSummary();
+  b.hidden = !sum;
+  if (!sum) return;
+  b.className = `sig ${sum.cls}`;
+  b.innerHTML = `${icon(sum.cls === 'bad' ? 'close' : 'shield', 15)}<span>${esc(sum.text)}</span>`;
+  b.title = 'Signaturen prüfen';
+}
+
+async function certVerify() {
+  if (!state.pdf) return;
+  await checkSignatures(await currentBytes());
+  const list = state.signatures;
+  if (!list.length) return toast('Dieses Dokument enthält keine digitale Signatur.');
+  const fmt = (iso) => (iso ? new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
+  const rows = list
+    .map((x, k) => {
+      const lines = [];
+      if (x.intact) lines.push(['good', 'Dokument seit dem Signieren unverändert']);
+      for (const p of x.problems || []) lines.push(['bad', p]);
+      if (x.intact && !x.coversAll) lines.push(['warn', 'Danach wurden weitere Änderungen angehängt (z. B. eine weitere Signatur oder ausgefüllte Felder).']);
+      if (x.trusted) lines.push(['good', `Zertifikat von anerkannter Stelle (${x.issuer})`]);
+      else if (x.selfSigned) lines.push(['warn', 'Selbst ausgestelltes Zertifikat: nur so vertrauenswürdig wie der Unterzeichner. Fingerabdruck bei Bedarf persönlich vergleichen.']);
+      else if (x.issuer) lines.push(['warn', `Aussteller „${x.issuer}“ ist nicht in der Liste anerkannter Stellen.`]);
+      return `<div class="sigrow"><h3>${k + 1}. ${esc(x.signer || x.name || 'Unbekannt')}</h3>
+        <ul class="siglines">${lines.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join('')}</ul>
+        <small>Signiert: ${esc(fmt(x.time))}${x.reason ? ` · Grund: ${esc(x.reason)}` : ''}${x.location ? ` · Ort: ${esc(x.location)}` : ''}<br>
+        Zertifikat gültig ${esc(fmt(x.certValidFrom))} bis ${esc(fmt(x.certValidTo))}${x.fingerprint ? `<br>Fingerabdruck: <code>${esc(x.fingerprint.slice(0, 29))}…</code>` : ''}</small></div>`;
+    })
+    .join('');
+  await form({ title: 'Digitale Signaturen', text: rows, ok: 'Schließen', cancel: null, wide: true });
+}
+
+/** Sorgt dafür, dass ein Zertifikat ausgewählt ist. */
+async function ensureCert() {
+  const st = await echo.signStatus();
+  if (st.exists) return true;
+  const r = await form({
+    title: 'Zertifikat einrichten',
+    text: 'Für eine digitale Signatur brauchst du ein Zertifikat (Datei <b>.pfx</b> oder <b>.p12</b>). Hast du keins, kann EchoWP-Texter ein eigenes erstellen – das reicht für Familie und Bekannte. Behörden und Firmen verlangen meist ein Zertifikat einer anerkannten Stelle.',
+    fields: [
+      {
+        id: 'how',
+        label: 'Was möchtest du tun?',
+        type: 'select',
+        value: 'create',
+        options: [
+          { value: 'create', label: 'Eigenes Zertifikat erstellen' },
+          { value: 'pick', label: 'Vorhandenes Zertifikat (.pfx/.p12) auswählen' },
+        ],
+      },
+    ],
+    ok: 'Weiter',
+  });
+  if (!r) return false;
+  return r.how === 'pick' ? !!(await echo.pickCert()) : createCert();
+}
+
+async function createCert() {
+  const r = await form({
+    title: 'Eigenes Zertifikat erstellen',
+    text: 'Das Zertifikat wird als Datei gespeichert und mit einem Passwort geschützt. <b>Gut aufbewahren und das Passwort merken</b> – ohne Passwort kann niemand damit signieren, auch du nicht.',
+    fields: [
+      { id: 'name', label: 'Dein Name (erscheint in der Signatur)', value: state.settings.author || '' },
+      { id: 'email', label: 'E-Mail (optional)', type: 'email' },
+      { id: 'pw', label: 'Passwort (mindestens 6 Zeichen)', type: 'password' },
+      { id: 'pw2', label: 'Passwort wiederholen', type: 'password' },
+    ],
+    ok: 'Erstellen',
+  });
+  if (!r) return false;
+  if (!r.name.trim()) return toast('Bitte einen Namen angeben.', 'error'), false;
+  if (r.pw !== r.pw2) return toast('Die Passwörter stimmen nicht überein.', 'error'), false;
+  const res = await busy('Erstelle Zertifikat …', () => echo.createCert({ name: r.name, email: r.email, password: r.pw }));
+  if (!res.ok) {
+    if (!res.canceled) toast(res.error, 'error', 6000);
+    return false;
+  }
+  if (!state.settings.author) state.settings = await echo.setSettings({ author: r.name.trim() });
+  toast(`Zertifikat gespeichert: ${res.name}`, 'ok', 5000);
+  return true;
+}
+
+async function certManage() {
+  const st = await echo.signStatus();
+  const r = await form({
+    title: 'Zertifikat für digitale Signaturen',
+    text: st.exists ? `Aktuell: <b>${esc(st.name)}</b><br><small>${esc(st.path)}</small>` : st.path ? `Die Datei <b>${esc(st.path)}</b> wurde nicht gefunden.` : 'Noch kein Zertifikat ausgewählt.',
+    fields: [
+      {
+        id: 'how',
+        label: 'Aktion',
+        type: 'select',
+        value: st.exists ? 'check' : 'create',
+        options: [
+          ...(st.exists ? [{ value: 'check', label: 'Zertifikat anzeigen (Passwort nötig)' }] : []),
+          { value: 'pick', label: 'Anderes Zertifikat auswählen' },
+          { value: 'create', label: 'Neues eigenes Zertifikat erstellen' },
+        ],
+      },
+    ],
+    ok: 'Weiter',
+  });
+  if (!r) return;
+  if (r.how === 'pick') {
+    const p = await echo.pickCert();
+    if (p) toast(`Zertifikat ausgewählt: ${p.name}`, 'ok');
+  } else if (r.how === 'create') await createCert();
+  else {
+    const pw = await form({ title: 'Zertifikat anzeigen', fields: [{ id: 'pw', label: 'Zertifikat-Passwort', type: 'password' }], ok: 'Anzeigen' });
+    if (!pw) return;
+    const res = await echo.certInfo(pw.pw);
+    if (!res.ok) return toast(res.error, 'error', 6000);
+    const i = res.info;
+    const d = (iso) => new Date(iso).toLocaleDateString('de-DE');
+    await form({
+      title: 'Zertifikat',
+      text: `<b>${esc(i.name)}</b>${i.email ? ` &lt;${esc(i.email)}&gt;` : ''}<br>Aussteller: ${esc(i.selfSigned ? 'selbst ausgestellt' : i.issuer)}<br>Gültig: ${d(i.validFrom)} bis ${d(i.validTo)}`,
+      ok: 'Schließen',
+      cancel: null,
+    });
+  }
+}
+
+/** Digital signieren. Ohne rect = unsichtbare Signatur. */
+async function certSign({ page = viewer.currentPageNumber - 1, rect = null } = {}) {
+  if (!state.pdf) return;
+  if (state.redactions.length) return toast('Bitte zuerst die markierten Schwärzungen anwenden oder verwerfen.', 'error');
+  if (!(await ensureCert())) return;
+  const st = await echo.signStatus();
+  const r = await form({
+    title: rect ? 'Digital signieren' : 'Unsichtbar signieren',
+    text: `Zertifikat: <b>${esc(st.name)}</b><br>Das signierte Dokument wird als <b>neue Datei</b> gespeichert. Danach nicht mehr ändern – jede Änderung macht die Signatur ungültig.`,
+    fields: [
+      { id: 'pw', label: 'Zertifikat-Passwort', type: 'password' },
+      { id: 'reason', label: 'Grund (optional, z. B. „Einverstanden“)', value: state.settings.signReason || '' },
+      { id: 'location', label: 'Ort (optional)', value: state.settings.signLocation || '' },
+    ],
+    ok: 'Signieren',
+  });
+  if (!r) return;
+  const bytes = await currentBytes();
+  const res = await busy('Signiere …', () => echo.signPdf(bytes, { password: r.pw, page, rect, reason: r.reason.trim(), location: r.location.trim() }));
+  if (!res.ok) return toast(res.error, 'error', 8000);
+  state.settings = await echo.getSettings();
+  const saved = await echo.saveAs(`${baseName().replace(/ \(signiert\)$/, '')} (signiert).pdf`, res.result, 'Signiertes Dokument speichern');
+  if (!saved) return toast('Nicht gespeichert – die Signatur wurde verworfen.', 'info', 5000);
+  await loadPdf(res.result, { name: saved.name, path: saved.path, restore: { page: page + 1, scale: viewer.currentScaleValue } });
+  setDirty(false);
+  toast('Digital signiert und gespeichert ✓', 'ok', 5000);
+}
+
+// ---------- Texterkennung ----------
+async function runOcr() {
+  if (!state.pdf) return;
+  const cur = viewer.currentPageNumber;
+  const r = await form({
+    title: 'Text erkennen (OCR)',
+    text: 'Gescannte Seiten werden <b>offline auf diesem PC</b> gelesen (Deutsch und Englisch). Der erkannte Text liegt unsichtbar über dem Bild: danach kannst du suchen, markieren, kopieren und schwärzen. Das Aussehen der Seiten ändert sich nicht.',
+    fields: [
+      {
+        id: 'which',
+        label: 'Seiten',
+        type: 'select',
+        value: 'all',
+        options: [
+          { value: 'all', label: `Alle Seiten (${state.pdf.numPages})` },
+          { value: 'current', label: `Nur aktuelle Seite (${cur})` },
+          { value: 'range', label: 'Seitenbereich …' },
+        ],
+      },
+      { id: 'range', label: 'Seitenbereich (nur bei „Seitenbereich“)', placeholder: 'z. B. 1-3, 5' },
+      { id: 'force', label: 'Auch Seiten, die schon Text haben', type: 'checkbox', value: false },
+    ],
+    ok: 'Text erkennen',
+  });
+  if (!r) return;
+  let pages = null;
+  if (r.which === 'current') pages = [cur - 1];
+  if (r.which === 'range') {
+    const pr = await echo.op('parseRange', [r.range, state.pdf.numPages]);
+    if (!pr.ok) return toast(pr.error, 'error');
+    if (!pr.result.length) return toast('Keine gültigen Seiten angegeben.', 'error');
+    pages = pr.result;
+  }
+  if (!(await confirmBreakSignature())) return;
+  const before = await currentBytes();
+  const res = await busy('Texterkennung startet …', () => echo.ocr(before, { pages, force: r.force }, state.password));
+  if (!res.ok) return toast(`Texterkennung fehlgeschlagen: ${res.error}`, 'error', 8000);
+  const { bytes, pagesDone, skipped, words } = res.result;
+  if (!pagesDone.length) {
+    return toast(skipped.length ? 'Die gewählten Seiten haben bereits Text. Zum erneuten Erkennen „Auch Seiten, die schon Text haben“ ankreuzen.' : 'Es wurde kein Text erkannt.', 'info', 7000);
+  }
+  state.undo.push(before);
+  if (state.undo.length > MAX_UNDO) state.undo.shift();
+  state.redo = [];
+  await loadPdf(bytes, { keepHistory: true, password: state.password, restore: { page: cur, scale: viewer.currentScaleValue, top: container.scrollTop } });
+  setDirty(true);
+  toast(`Text erkannt: ${words} Wörter auf ${pagesDone.length} Seite(n)${skipped.length ? ` · ${skipped.length} Seite(n) hatten schon Text` : ''}.`, 'ok', 6000);
+}
+
+function ocrProgress(p) {
+  const el = $('#busy span');
+  if ($('#busy').hidden || !p.total) return;
+  const pct = Math.min(100, Math.round((p.done / p.total) * 100));
+  el.textContent = p.page != null ? `Texterkennung: Seite ${p.page + 1} · ${pct} %` : `Texterkennung: ${pct} %`;
+}
+
+/** Hinweis, wenn ein Dokument wie ein Scan aussieht (kein Text auf den ersten Seiten). */
+async function scanHint(pdf) {
+  try {
+    for (let i = 1; i <= Math.min(3, pdf.numPages); i++) {
+      const tc = await (await pdf.getPage(i)).getTextContent();
+      if (tc.items.some((it) => it.str && it.str.trim())) return;
+    }
+    if (state.pdf === pdf) toast('Das sieht nach einem Scan aus. Mit „Bearbeiten → Text erkennen“ wird er durchsuchbar.', 'info', 7000);
+  } catch {
+    // egal
+  }
+}
+
+// ---------- Seitenleiste: Lesezeichen, Kommentare ----------
+function showSide(name) {
+  if (!state.pdf && name !== 'pages') return;
+  state.side = name;
+  document.body.classList.remove('no-sidebar');
+  document.body.classList.toggle('side-wide', name !== 'pages');
+  document.querySelectorAll('.stab').forEach((b) => b.classList.toggle('on', b.dataset.side === name));
+  document.querySelectorAll('.sidepane').forEach((p) => (p.hidden = p.dataset.pane !== name));
+  setTimeout(() => eventBus.dispatch('resize', { source: window }), 220);
+  refreshSide();
+}
+
+let sideSeq = 0;
+async function refreshSide() {
+  if (!state.pdf || state.side === 'pages') return;
+  const seq = ++sideSeq;
+  const which = state.side;
+  const pane = which === 'outline' ? $('#outlinePane') : $('#commentsPane');
+  const bytes = await currentBytes();
+  const res = await echo.op(which === 'outline' ? 'getOutline' : 'listAnnotations', [bytes], state.password);
+  if (seq !== sideSeq) return;
+  if (!res.ok) {
+    pane.innerHTML = `<p class="pempty">${esc(res.error)}</p>`;
+    return;
+  }
+  (which === 'outline' ? outline : comments).set(res.result);
+}
+
+function gotoRect(page, rect) {
+  if (!rect) {
+    viewer.currentPageNumber = page + 1;
+    return;
+  }
+  viewer.scrollPageIntoView({ pageNumber: page + 1, destArray: [null, { name: 'XYZ' }, Math.max(0, rect.x - 40), rect.y + rect.height + 60, null], allowNegativeOffset: true });
+  const pv = viewer.getPageView(page);
+  if (!pv?.div) return;
+  const [x1, y1] = pv.viewport.convertToViewportPoint(rect.x, rect.y);
+  const [x2, y2] = pv.viewport.convertToViewportPoint(rect.x + rect.width, rect.y + rect.height);
+  const m = document.createElement('div');
+  m.className = 'flashmark';
+  Object.assign(m.style, { left: `${Math.min(x1, x2) - 4}px`, top: `${Math.min(y1, y2) - 4}px`, width: `${Math.abs(x2 - x1) + 8}px`, height: `${Math.abs(y2 - y1) + 8}px` });
+  pv.div.append(m);
+  setTimeout(() => m.remove(), 1600);
+}
+
+async function editComment(c) {
+  const r = await form({ title: `${c.typeName} bearbeiten`, text: c.marked ? `Markiert: „${esc(c.marked)}“` : '', fields: [{ id: 'text', label: 'Notiz', type: 'textarea', rows: 4, value: c.text }], ok: 'Speichern' });
+  if (!r || r.text === c.text) return;
+  await runOp('Kommentar geändert', 'setAnnotationText', [c.page, c.index, r.text]);
+}
+
+async function deleteComment(c) {
+  const ok = await confirm('Kommentar löschen', `${esc(c.typeName)} auf Seite ${c.page + 1}${c.text ? `: „${esc(c.text.slice(0, 80))}“` : ''} löschen?`, 'Löschen', true);
+  if (ok) await runOp('Kommentar gelöscht', 'deleteAnnotation', [c.page, c.index]);
+}
+
+// ---------- Neue Versionen ----------
+async function checkUpdates(manual = false) {
+  const r = manual ? await busy('Suche nach neuer Version …', () => echo.checkUpdate()) : await echo.checkUpdate();
+  if (!r.ok) {
+    if (manual) toast(`Prüfung nicht möglich (keine Internetverbindung?): ${r.error}`, 'error', 6000);
+    return r;
+  }
+  state.update = r.available ? r : null;
+  if (!r.available) {
+    if (manual) toast(r.none ? 'Es gibt noch keine veröffentlichte Version auf GitHub.' : `Du hast die neueste Version (${r.current}).`, 'ok', 5000);
+    return r;
+  }
+  if (!manual && state.settings.skippedVersion === r.version) return r;
+  showUpdateBar(r);
+  return r;
+}
+
+function showUpdateBar(r) {
+  const bar = $('#updateBar');
+  bar.innerHTML = `${icon('update', 18)}<span><b>Neue Version ${esc(r.version)}</b> ist verfügbar (du hast ${esc(r.current)}).</span>
+    <button class="btn small primary" data-u="get">Herunterladen</button>
+    ${r.notes ? '<button class="btn small" data-u="notes">Was ist neu?</button>' : ''}
+    <button class="btn small" data-u="skip">Überspringen</button>
+    <button class="ib" data-u="close" title="Später erinnern">${icon('close', 16)}</button>`;
+  bar.hidden = false;
+  const get = () => {
+    echo.openUpdate(r.download || r.url);
+    toast('Die Setup-Datei wird im Browser geladen. Danach starten – deine Einstellungen bleiben erhalten.', 'info', 8000);
+    bar.hidden = true;
+  };
+  bar.querySelector('[data-u=get]').onclick = get;
+  bar.querySelector('[data-u=notes]')?.addEventListener('click', async () => {
+    const ok = await form({ title: `Neu in Version ${r.version}`, text: `<div class="notes">${esc(r.notes)}</div>`, ok: 'Herunterladen', cancel: 'Schließen', wide: true });
+    if (ok) get();
+  });
+  bar.querySelector('[data-u=skip]').onclick = async () => {
+    state.settings = await echo.setSettings({ skippedVersion: r.version });
+    bar.hidden = true;
+  };
+  bar.querySelector('[data-u=close]').onclick = () => (bar.hidden = true);
+}
+
 // ---------- Ansicht ----------
 function zoom(v) {
   if (!state.pdf) return;
@@ -972,7 +1358,9 @@ async function openBackstage() {
       <button data-b="text" ${state.pdf ? '' : 'disabled'}>${icon('text', 20)} Als Text exportieren</button>
       <hr>
       <button data-b="key">${icon('key', 20)} KI-Schlüssel</button>
+      <button data-b="cert">${icon('certsign', 20)} Zertifikat</button>
       <button data-b="default">${icon('default', 20)} Standard-PDF-Programm</button>
+      <button data-b="update">${icon('update', 20)} Nach Updates suchen</button>
       <button data-b="about">${icon('info', 20)} Info</button>
     </nav>
     <div class="bsmain">
@@ -997,6 +1385,8 @@ async function openBackstage() {
     text: exportText,
     key: apiKeyDialog,
     default: setDefaultApp,
+    cert: certManage,
+    update: () => checkUpdates(true),
     about,
   };
   bs.querySelectorAll('[data-b]').forEach((b) => (b.onclick = () => acts[b.dataset.b]()));
@@ -1025,12 +1415,14 @@ async function setDefaultApp() {
 
 async function about() {
   const info = await echo.appInfo();
-  await form({
+  const r = await form({
     title: 'Über EchoWP-Texter',
-    text: `${logo(64)}<br><b>EchoWP-Texter ${esc(info.version)}</b><br>PDF-Programm von EchoWP – privat für Jan und Familie.<br><br>Verwendet: Electron (MIT), pdf.js (Apache 2.0), PDFium (BSD-3, über @embedpdf/pdfium, MIT), pdf-lib (MIT), Anthropic SDK (MIT). Details in LIZENZEN.md.`,
+    text: `${logo(64)}<br><b>EchoWP-Texter ${esc(info.version)}</b><br>PDF-Programm von EchoWP – privat für Jan und Familie.<br><br>Verwendet: Electron (MIT), pdf.js (Apache 2.0), PDFium (BSD-3, über @embedpdf/pdfium, MIT), pdf-lib (MIT), node-forge (BSD-3), tesseract.js (Apache 2.0), Anthropic SDK (MIT). Details in LIZENZEN.md.`,
+    fields: [{ id: 'upd', label: 'Beim Start nach neuen Versionen suchen', type: 'checkbox', value: state.settings.updateCheck !== false }],
     ok: 'Schließen',
     cancel: null,
   });
+  if (r && r.upd !== (state.settings.updateCheck !== false)) state.settings = await echo.setSettings({ updateCheck: r.upd });
 }
 
 async function print() {
@@ -1107,12 +1499,24 @@ const commands = {
   newwindow: () => echo.newWindow(),
   backstage: openBackstage,
   defaultapp: setDefaultApp,
+  certsign: async () => {
+    if (state.tool === 'certsign') return setTool('select');
+    if (await ensureCert()) setTool('certsign');
+  },
+  certsigninv: () => certSign({ rect: null }),
+  certverify: certVerify,
+  certmanage: certManage,
+  ocr: runOcr,
+  pages: () => showSide('pages'),
+  bookmarks: () => showSide('outline'),
+  commentlist: () => showSide('comments'),
+  checkupdate: () => checkUpdates(true),
 };
 
 function updateCommands() {
   const has = !!state.pdf;
   setEnabled((id) => {
-    if (['open', 'backstage', 'merge', 'images', 'apikey', 'theme', 'fullscreen', 'newwindow', 'defaultapp', 'sidebar'].includes(id)) return true;
+    if (['open', 'backstage', 'merge', 'images', 'apikey', 'theme', 'fullscreen', 'newwindow', 'defaultapp', 'sidebar', 'certmanage', 'checkupdate'].includes(id)) return true;
     if (!has) return false;
     if (id === 'undo') return state.editorUndo || state.undo.length > 0;
     if (id === 'redo') return state.editorRedo || state.redo.length > 0;
@@ -1236,6 +1640,10 @@ async function init() {
     }
   });
 
+  document.querySelectorAll('.stab').forEach((b) => (b.onclick = () => showSide(b.dataset.side)));
+  $('#sigBadge').onclick = certVerify;
+  echo.onOcrProgress(ocrProgress);
+
   echo.onCloseRequested(async () => {
     if (await maybeSave()) echo.confirmClose();
   });
@@ -1247,6 +1655,7 @@ async function init() {
   updateCommands();
   if (info.file) await openFile(info.file);
   window.__echoReady = true;
+  if (info.updateCheck && state.settings.updateCheck !== false) setTimeout(() => checkUpdates(false), info.test ? 200 : 4000);
 }
 
 function renderWelcomeRecent() {
@@ -1258,6 +1667,6 @@ function renderWelcomeRecent() {
 }
 
 // Für automatische Tests
-window.__echo = { state, viewer, eventBus, commands, loadPdf, runOp, currentBytes, setTool, regionDone };
+window.__echo = { state, viewer, eventBus, commands, loadPdf, runOp, currentBytes, setTool, regionDone, showSide, certSign, checkUpdates };
 
 init();

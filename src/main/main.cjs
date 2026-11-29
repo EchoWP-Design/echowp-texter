@@ -5,6 +5,10 @@ const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, nativeTheme, Me
 const fs = require('node:fs');
 const path = require('node:path');
 const ops = require('./engine/ops.cjs');
+const structure = require('./engine/structure.cjs');
+const sign = require('./engine/sign.cjs');
+const ocr = require('./engine/ocr.cjs');
+const { checkForUpdate, safeUrl } = require('./updates.cjs');
 const { Settings } = require('./settings.cjs');
 const { Ai } = require('./ai.cjs');
 
@@ -104,7 +108,15 @@ const OPS = [
   'info', 'setMetadata', 'rotatePages', 'deletePages', 'insertBlankPage', 'movePages', 'insertFrom',
   'merge', 'extractPages', 'split', 'redact', 'addText', 'replaceText', 'addImage', 'flatten',
   'encrypt', 'decrypt', 'extractText', 'imagesToPdf', 'parseRange', 'newDocument',
+  'listAnnotations', 'deleteAnnotation', 'setAnnotationText', 'getOutline', 'setOutline', 'verifySignatures',
 ];
+const ENGINE = { ...ops, ...structure, verifySignatures: sign.verifySignatures };
+const CERT_FILTER = [{ name: 'Zertifikat (PFX/P12)', extensions: ['pfx', 'p12'] }];
+
+function certStatus() {
+  const file = settings.data.certPath;
+  return { path: file || '', name: file ? path.basename(file) : '', exists: !!file && fs.existsSync(file) };
+}
 
 function registerIpc() {
   ipcMain.handle('app:info', (e) => ({
@@ -113,6 +125,8 @@ function registerIpc() {
     file: senderWin(e)?.__file || null,
     settings: settings.publicView(),
     darkSystem: nativeTheme.shouldUseDarkColors,
+    test: isTest,
+    updateCheck: !isTest || !!process.env.ECHOWP_UPDATE_URL,
   }));
   ipcMain.handle('app:confirmClose', (e) => senderWin(e)?.__allowClose());
   ipcMain.handle('app:newWindow', (_e, file) => {
@@ -185,7 +199,7 @@ function registerIpc() {
 
   ipcMain.handle('pdf:op', async (_e, name, args, password) => {
     if (!OPS.includes(name)) throw new Error(`Unbekannte Operation: ${name}`);
-    const fn = ops[name];
+    const fn = ENGINE[name];
     try {
       const result = await ops.withPassword(password || '', () => fn(...(args || [])));
       return { ok: true, result };
@@ -193,6 +207,72 @@ function registerIpc() {
       return { ok: false, error: err.message, code: err.code };
     }
   });
+
+  // ---------- Digitale Signatur ----------
+  ipcMain.handle('sign:status', () => certStatus());
+  ipcMain.handle('sign:pickCert', async (e) => {
+    const r = await dialog.showOpenDialog(senderWin(e), { title: 'Zertifikat auswählen', filters: CERT_FILTER, properties: ['openFile'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    settings.setCertPath(r.filePaths[0]);
+    return certStatus();
+  });
+  ipcMain.handle('sign:certInfo', (_e, password) => {
+    const st = certStatus();
+    if (!st.exists) return { ok: false, error: 'Kein Zertifikat ausgewählt oder Datei nicht gefunden.' };
+    try {
+      return { ok: true, info: sign.p12Info(fs.readFileSync(st.path), password) };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+  ipcMain.handle('sign:create', async (e, { name, email, password }) => {
+    let pfx;
+    try {
+      pfx = sign.createSelfSigned({ name, email, password });
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+    const r = await dialog.showSaveDialog(senderWin(e), {
+      title: 'Eigenes Zertifikat speichern',
+      defaultPath: path.join(app.getPath('documents'), `${String(name).replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'Zertifikat'}.pfx`),
+      filters: CERT_FILTER,
+    });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    const file = /\.(pfx|p12)$/i.test(r.filePath) ? r.filePath : `${r.filePath}.pfx`;
+    fs.writeFileSync(file, pfx);
+    settings.setCertPath(file);
+    return { ok: true, ...certStatus() };
+  });
+  ipcMain.handle('sign:sign', async (_e, bytes, opts) => {
+    const st = certStatus();
+    if (!st.exists) return { ok: false, error: 'Kein Zertifikat ausgewählt oder Datei nicht gefunden.' };
+    try {
+      const out = await sign.signPdf(bytes, { ...opts, p12: fs.readFileSync(st.path) });
+      settings.update({ signReason: opts.reason || '', signLocation: opts.location || '' });
+      return { ok: true, result: out };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  // ---------- Texterkennung ----------
+  ipcMain.handle('ocr:run', async (e, bytes, opts, password) => {
+    const wc = e.sender;
+    try {
+      const result = await ops.withPassword(password || '', () =>
+        ocr.ocrPdf(bytes, opts || {}, (p) => {
+          if (!wc.isDestroyed()) wc.send('ocr:progress', p);
+        }),
+      );
+      return { ok: true, result };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  // ---------- Updates ----------
+  ipcMain.handle('updates:check', () => checkForUpdate(app.getVersion()));
+  ipcMain.handle('updates:open', (_e, url) => shell.openExternal(safeUrl(url)));
 
   ipcMain.handle('settings:get', () => settings.publicView());
   ipcMain.handle('settings:set', (_e, patch) => {
@@ -225,6 +305,7 @@ function themeSource(t) {
 
 app.whenReady().then(() => {
   settings = new Settings(app.getPath('userData'), safeStorage);
+  ocr.setDataDir(path.join(app.getPath('userData'), 'tessdata'));
   nativeTheme.themeSource = themeSource(settings.data.theme);
   ai = new Ai(
     () => settings.getApiKey(),
@@ -239,3 +320,6 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => {
+  ocr.shutdown();
+});

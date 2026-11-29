@@ -1,0 +1,117 @@
+# Android-App (mobile/): Tests, dann getrennte APKs je Prozessortyp (klein, signiert über GitHub-Secrets).
+# Bei einem veröffentlichten Release werden die APKs zusätzlich an das Release angehängt.
+name: Android-App EchoWP-Texter
+
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['mobile/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android-APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # nur zum Anhängen an ein Release
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          cache: true
+      - name: Plattform-Dateien erzeugen
+        run: flutter create --platforms=android --org de.echowp --project-name echowp_texter .
+      - run: flutter pub get
+      - name: Code prüfen
+        run: flutter analyze --no-fatal-infos lib test
+      - name: Automatische Tests
+        run: flutter test --reporter expanded
+      - name: Signierschlüssel aus GitHub-Secrets
+        id: keystore
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PW" ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Secrets ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD fehlen – Testversion mit Debug-Signatur"
+            exit 0
+          fi
+          mkdir -p keystore
+          # Verträgt auch die Ausgabe von „certutil -encode“ (Kopf-/Fußzeilen) und Zeilenumbrüche
+          printf '%s\n' "$KS_B64" | grep -v -- '-----' | sed -E 's/^data:[^,]*,//' | tr -d ' \t\r\n' > keystore/b64.txt
+          if ! base64 -d keystore/b64.txt > keystore/echowp-release.jks 2>/dev/null; then
+            echo "::error::ANDROID_KEYSTORE_B64 ist kein gültiger Base64-Text ($(wc -c < keystore/b64.txt) Zeichen). Bitte neu erzeugen (Anleitung README)."
+            exit 1
+          fi
+          rm keystore/b64.txt
+          echo "Schlüsseldatei: $(wc -c < keystore/echowp-release.jks) Bytes"
+          keytool -list -keystore keystore/echowp-release.jks -storepass "$KS_PW" > /dev/null || { echo "::error::Keystore oder Passwort ungültig"; exit 1; }
+          # Schlüsselname (Alias) aus der Datei lesen, damit jede EchoWP-Schlüsseldatei passt
+          ALIAS=$(keytool -list -v -keystore keystore/echowp-release.jks -storepass "$KS_PW" | sed -nE 's/^Alias name: (.*)$/\1/p; s/^Aliasname: (.*)$/\1/p' | head -1)
+          [ -n "$ALIAS" ] || { echo "::error::Kein Schlüssel in der Datei gefunden"; exit 1; }
+          echo "$ALIAS" > keystore/alias.txt
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Plattform anpassen (Symbol, Öffnen mit, Verkleinerung, Signatur)
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: python3 tool/patch_android.py
+      - name: Version aus Release-Tag übernehmen
+        if: github.event_name == 'release'
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tag $GITHUB_REF_NAME ist keine Version wie v1.2.3"; exit 1; }
+          sed -i -E "s/^version: .*/version: $v+1/" pubspec.yaml
+          sed -i -E "s/^const appVersion = '.*';/const appVersion = '$v';/" lib/updater.dart
+      - name: APKs bauen (je Prozessortyp, verkleinert)
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: >
+          flutter build apk --release --split-per-abi
+          --target-platform android-arm64,android-arm
+          --build-number=${{ github.run_number }}
+          --obfuscate --split-debug-info=build/symbols
+      - name: APKs prüfen (Größe, versionCode, Signatur)
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/EchoWP-Texter.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/EchoWP-Texter-alte-Geraete-32bit.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
+          for f in dist/*.apk; do
+            echo "== $f: $(du -h "$f" | cut -f1)"
+            "$BT/aapt2" dump badging "$f" | grep -E "^package:|native-code|application-label:"
+            "$BT/apksigner" verify --print-certs "$f" | grep -m1 "SHA-256"
+          done
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml dist/EchoWP-Texter.apk | grep -q "application/pdf" || { echo "::error::„Öffnen mit“ für PDFs fehlt im Manifest"; exit 1; }
+          if "$BT/aapt2" dump permissions dist/EchoWP-Texter.apk | grep -q REQUEST_INSTALL_PACKAGES; then
+            echo "::error::APK enthält REQUEST_INSTALL_PACKAGES – Play Protect stuft sie als schädlich ein"; exit 1
+          fi
+          echo "### Android-APKs" >> "$GITHUB_STEP_SUMMARY"
+          for f in dist/*.apk; do echo "- $(basename "$f"): $(du -h "$f" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"; done
+          [ "${{ steps.keystore.outputs.signed }}" = "true" ] || echo "- Testversion (Debug-Signatur): Secrets für Updates fehlen" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: EchoWP-Texter-Android
+          path: mobile/dist/*.apk
+          if-no-files-found: error
+      - name: An Release anhängen
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/EchoWP-Texter.apk dist/EchoWP-Texter-alte-Geraete-32bit.apk --clobber

@@ -24,8 +24,14 @@
 
   <main id="workspace">
     <aside id="sidebar" tabindex="0" aria-label="Seitenübersicht">
-      <div class="sidehead"><span>Seiten</span><span id="selInfo"></span></div>
-      <div id="thumbs"></div>
+      <div class="sidehead sidetabs" role="tablist">
+        <button class="stab on" data-side="pages" title="Seiten">Seiten</button>
+        <button class="stab" data-side="outline" title="Lesezeichen">Lesezeichen</button>
+        <button class="stab" data-side="comments" title="Kommentare">Kommentare</button>
+      </div>
+      <div class="sidepane" data-pane="pages"><div class="selrow"><span id="selInfo"></span></div><div id="thumbs"></div></div>
+      <div class="sidepane" data-pane="outline" id="outlinePane" hidden></div>
+      <div class="sidepane" data-pane="comments" id="commentsPane" hidden></div>
     </aside>
     <div id="viewerWrap">
       <div id="viewerContainer" tabindex="0"><div id="viewer" class="pdfViewer"></div></div>
@@ -38,6 +44,7 @@
         <div id="wRecent"></div>
       </div>
       <div id="toolHint" hidden></div>
+      <div id="updateBar" hidden></div>
     </div>
     <aside id="aiPanel" hidden>
       <div class="sidehead"><span>KI-Hilfe (Claude)</span><button class="ib" id="aiClose" title="Schließen"></button></div>
@@ -53,6 +60,7 @@
 
   <footer id="statusbar">
     <div class="pager"><button class="ib" id="pgPrev" title="Vorherige Seite"></button><input id="pageNum" type="number" min="1" value="1"><span id="pageTotal">/ 0</span><button class="ib" id="pgNext" title="Nächste Seite"></button></div>
+    <button id="sigBadge" hidden></button>
     <div id="statusMsg"></div>
     <div class="zoom"><button class="ib" id="zOut" title="Verkleinern"></button>
       <select id="zoomSel">

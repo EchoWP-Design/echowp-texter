@@ -2,8 +2,8 @@
 // PDF-Operationen. Jede Funktion bekommt die PDF-Bytes und liefert neue Bytes.
 // Koordinaten sind PDF-Punkte (1/72 Zoll), Ursprung links unten wie im PDF.
 
-const fs = require('node:fs');
 const { Doc, withDoc, withPassword, PdfiumError } = require('./pdfium.cjs');
+const { loadUnicodeFont } = require('./fonts.cjs');
 
 const ANNOT_REDACT = 28;
 // FPDF_ENCRYPT-Rechte (PDF-Spezifikation, Tabelle 22)
@@ -255,30 +255,6 @@ async function redact(bytes, areas, { fill = '#000000' } = {}) {
     }
     return doc.save();
   });
-}
-
-const FONT_CANDIDATES = [
-  process.env.WINDIR && `${process.env.WINDIR}\\Fonts\\arial.ttf`,
-  'C:\\Windows\\Fonts\\arial.ttf',
-  '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
-  '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
-].filter(Boolean);
-
-function loadUnicodeFont(doc) {
-  for (const f of FONT_CANDIDATES) {
-    try {
-      if (!fs.existsSync(f)) continue;
-      const data = fs.readFileSync(f);
-      const p = doc.malloc(data.length);
-      doc.m.pdfium.HEAPU8.set(data, p);
-      const font = doc.m.FPDFText_LoadFont(doc.ptr, p, data.length, 2, true); // 2 = TrueType, CID
-      doc._extraBufs.push(p);
-      if (font) return font;
-    } catch {
-      // nächste Schrift versuchen
-    }
-  }
-  return 0;
 }
 
 /**

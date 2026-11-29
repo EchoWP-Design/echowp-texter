@@ -61,6 +61,13 @@ const P = {
   window: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 8h18M12 12v6M9 15h6"/>',
   folder: '<path d="M3 6h6l2 2h10v11H3z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="1"/><path d="M16 8V4H4v12h4"/>',
+  bookmark: '<path d="M6 3h12v18l-6-5-6 5z"/>',
+  bookmarkadd: '<path d="M5 3h9v4M5 3v18l5-4.5 5 4.5v-8"/><path d="M18 7v8M14 11h8"/>',
+  certsign: '<circle cx="10" cy="9" r="6"/><path d="M10 6v6M7 9h6"/><path d="M6.5 14L5 22l5-3 5 3-1.5-8"/><path d="M15 13l6-6"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  ocr: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M8 8h8M12 8v8"/>',
+  comments: '<path d="M3 5h13v9H8l-4 3v-3H3z"/><path d="M18 9h3v9h-1v3l-3-3h-6v-2"/>',
+  update: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/><path d="M12 8v5l3 2"/>',
   props: '<path d="M6 3h8l4 4v14H6z"/><path d="M9 11h2M13 11h2M9 15h2M13 15h2"/>',
 };
 
