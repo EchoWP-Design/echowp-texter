@@ -1,0 +1,75 @@
+# Tests + Windows-Installer. Bei einem veröffentlichten Release wird das Setup angehängt.
+name: Build EchoWP-Texter
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'branding/**']
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write # nur zum Anhängen an ein Release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Abhängigkeiten
+        run: npm ci
+
+      - name: Tests (PDF-Kern, Einstellungen, KI-Anbindung)
+        run: npm test
+
+      - name: Ende-zu-Ende-Test (echtes Programmfenster)
+        run: npm run test:e2e
+        env:
+          ECHOWP_SHOTS: ${{ runner.temp }}/screenshots
+
+      - name: Bildschirmfotos der Tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
+
+      - name: Version aus Release-Tag übernehmen
+        if: github.event_name == 'release'
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          npm version "$v" --no-git-tag-version --allow-same-version
+
+      - name: Windows-Installer bauen
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Installer als Artefakt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: EchoWP-Texter-Setup
+          path: release/EchoWP-Texter-Setup-*.exe
+          if-no-files-found: error
+
+      - name: An Release anhängen
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp release/EchoWP-Texter-Setup-*.exe release/EchoWP-Texter-Setup.exe
+          gh release upload "$GITHUB_REF_NAME" release/EchoWP-Texter-Setup.exe --clobber

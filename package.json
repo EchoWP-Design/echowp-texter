@@ -1,0 +1,37 @@
+{
+  "name": "echowp-texter",
+  "version": "0.1.0",
+  "description": "EchoWP-Texter – PDF-Programm für Windows (lesen, bearbeiten, schwärzen, KI)",
+  "main": "src/main/main.cjs",
+  "scripts": {
+    "build": "node tool/build-renderer.mjs",
+    "start": "npm run build && electron .",
+    "test": "node --test test/engine.test.cjs test/unit.test.cjs",
+    "test:e2e": "npm run build && node --test --test-concurrency=1 test/e2e.test.cjs",
+    "icons": "node tool/make-icons.mjs",
+    "dist": "node tool/build-renderer.mjs --minify && electron-builder --win nsis --publish never"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/echowp-design/echowp-texter.git"
+  },
+  "author": "EchoWP-Design",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "playwright-core": "1.63.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "@embedpdf/pdfium": "2.15.1"
+  },
+  "productName": "EchoWP-Texter",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}

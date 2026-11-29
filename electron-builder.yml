@@ -1,0 +1,40 @@
+# Windows-Installer für EchoWP-Texter (NSIS, Installation pro Benutzer, keine Adminrechte nötig)
+appId: de.echowp.texter
+productName: EchoWP-Texter
+copyright: EchoWP-Design
+directories:
+  output: release
+  buildResources: build
+files:
+  - src/main/**
+  - dist/renderer/**
+  - build/icon.png
+  - package.json
+  - "!**/*.map"
+asarUnpack:
+  - node_modules/@embedpdf/pdfium/dist/pdfium.wasm
+fileAssociations:
+  - ext: pdf
+    name: EchoWP-Texter.pdf
+    description: PDF-Dokument
+    mimeType: application/pdf
+    role: Editor
+    icon: pdf-file
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  artifactName: EchoWP-Texter-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: EchoWP-Texter
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  deleteAppDataOnUninstall: false
+  include: build/installer.nsh
+  language: "1031"
