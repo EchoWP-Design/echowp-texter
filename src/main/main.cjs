@@ -1,0 +1,241 @@
+'use strict';
+// EchoWP-Texter – Hauptprozess: Fenster, Dateien, PDF-Operationen, KI.
+
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, nativeTheme, Menu } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const ops = require('./engine/ops.cjs');
+const { Settings } = require('./settings.cjs');
+const { Ai } = require('./ai.cjs');
+
+const isTest = process.env.ECHOWP_TEST === '1';
+if (process.env.ECHOWP_USERDATA) app.setPath('userData', process.env.ECHOWP_USERDATA);
+
+let settings;
+let ai;
+const windows = new Set();
+
+// Nur eine Programminstanz: weitere Aufrufe (Doppelklick auf PDF) öffnen ein neues Fenster.
+if (!isTest && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_e, argv, cwd) => {
+    const files = pdfArgs(argv.slice(1), cwd);
+    if (files.length) files.forEach((f) => createWindow(f));
+    else {
+      const w = [...windows][0];
+      if (w) {
+        if (w.isMinimized()) w.restore();
+        w.focus();
+      } else createWindow();
+    }
+  });
+}
+
+function pdfArgs(args, cwd = process.cwd()) {
+  return args
+    .filter((a) => !a.startsWith('-') && /\.pdf$/i.test(a))
+    .map((a) => path.resolve(cwd, a))
+    .filter((a) => fs.existsSync(a));
+}
+
+function createWindow(file) {
+  const win = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 900,
+    minHeight: 600,
+    title: 'EchoWP-Texter',
+    backgroundColor: '#0A0A0A',
+    icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: true,
+    },
+  });
+  win.removeMenu();
+  win.__file = file || null;
+  windows.add(win);
+  win.on('closed', () => windows.delete(win));
+  win.once('ready-to-show', () => win.show());
+
+  // Externe Links im Standardbrowser öffnen, nie im Programm.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+
+  // Schließen mit ungespeicherten Änderungen: Renderer fragt selbst nach.
+  let allowClose = false;
+  win.on('close', (e) => {
+    if (allowClose || isTest) return;
+    e.preventDefault();
+    win.webContents.send('app:closeRequested');
+  });
+  win.__allowClose = () => {
+    allowClose = true;
+    win.close();
+  };
+
+  win.loadFile(path.join(__dirname, '..', '..', 'dist', 'renderer', 'index.html'));
+  return win;
+}
+
+function senderWin(e) {
+  return BrowserWindow.fromWebContents(e.sender);
+}
+
+function readPdf(file) {
+  const bytes = fs.readFileSync(file);
+  settings.addRecent(file);
+  return { path: file, name: path.basename(file), bytes };
+}
+
+const PDF_FILTER = [{ name: 'PDF-Dokumente', extensions: ['pdf'] }];
+const IMG_FILTER = [{ name: 'Bilder', extensions: ['png', 'jpg', 'jpeg'] }];
+
+// Erlaubte PDF-Operationen aus dem Renderer (Whitelist).
+const OPS = [
+  'info', 'setMetadata', 'rotatePages', 'deletePages', 'insertBlankPage', 'movePages', 'insertFrom',
+  'merge', 'extractPages', 'split', 'redact', 'addText', 'replaceText', 'addImage', 'flatten',
+  'encrypt', 'decrypt', 'extractText', 'imagesToPdf', 'parseRange', 'newDocument',
+];
+
+function registerIpc() {
+  ipcMain.handle('app:info', (e) => ({
+    version: app.getVersion(),
+    platform: process.platform,
+    file: senderWin(e)?.__file || null,
+    settings: settings.publicView(),
+    darkSystem: nativeTheme.shouldUseDarkColors,
+  }));
+  ipcMain.handle('app:confirmClose', (e) => senderWin(e)?.__allowClose());
+  ipcMain.handle('app:newWindow', (_e, file) => {
+    createWindow(file);
+  });
+  ipcMain.handle('app:setTitle', (e, t) => senderWin(e)?.setTitle(t));
+  ipcMain.handle('app:openDefaultApps', () => shell.openExternal('ms-settings:defaultapps'));
+  ipcMain.handle('app:openExternal', (_e, url) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+  });
+  ipcMain.handle('app:showInFolder', (_e, file) => file && shell.showItemInFolder(file));
+  ipcMain.handle('app:toggleFullscreen', (e) => {
+    const w = senderWin(e);
+    w.setFullScreen(!w.isFullScreen());
+  });
+
+  ipcMain.handle('file:open', async (e) => {
+    const r = await dialog.showOpenDialog(senderWin(e), { title: 'PDF öffnen', filters: PDF_FILTER, properties: ['openFile'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    return readPdf(r.filePaths[0]);
+  });
+  ipcMain.handle('file:read', (_e, file) => readPdf(file));
+  ipcMain.handle('file:pickPdfs', async (e, multi = true) => {
+    const r = await dialog.showOpenDialog(senderWin(e), {
+      title: 'PDF auswählen',
+      filters: PDF_FILTER,
+      properties: multi ? ['openFile', 'multiSelections'] : ['openFile'],
+    });
+    if (r.canceled) return [];
+    return r.filePaths.map((f) => ({ path: f, name: path.basename(f), bytes: fs.readFileSync(f) }));
+  });
+  ipcMain.handle('file:pickImages', async (e) => {
+    const r = await dialog.showOpenDialog(senderWin(e), { title: 'Bilder auswählen', filters: IMG_FILTER, properties: ['openFile', 'multiSelections'] });
+    if (r.canceled) return [];
+    return r.filePaths.map((f) => ({ path: f, name: path.basename(f), bytes: fs.readFileSync(f) }));
+  });
+  ipcMain.handle('file:save', (_e, file, bytes) => {
+    const tmp = `${file}.echowp-tmp`;
+    fs.writeFileSync(tmp, Buffer.from(bytes));
+    fs.renameSync(tmp, file);
+    settings.addRecent(file);
+    return { path: file, name: path.basename(file) };
+  });
+  ipcMain.handle('file:saveAs', async (e, defaultName, bytes, title = 'Speichern unter') => {
+    const r = await dialog.showSaveDialog(senderWin(e), { title, defaultPath: defaultName, filters: PDF_FILTER });
+    if (r.canceled || !r.filePath) return null;
+    const file = /\.pdf$/i.test(r.filePath) ? r.filePath : `${r.filePath}.pdf`;
+    fs.writeFileSync(file, Buffer.from(bytes));
+    settings.addRecent(file);
+    return { path: file, name: path.basename(file) };
+  });
+  ipcMain.handle('file:saveMany', async (e, baseName, parts) => {
+    const r = await dialog.showOpenDialog(senderWin(e), { title: 'Zielordner wählen', properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const dir = r.filePaths[0];
+    const written = parts.map((p) => {
+      const f = path.join(dir, `${baseName}_${p.suffix}.pdf`);
+      fs.writeFileSync(f, Buffer.from(p.bytes));
+      return f;
+    });
+    shell.openPath(dir);
+    return written;
+  });
+  ipcMain.handle('file:saveText', async (e, defaultName, text) => {
+    const r = await dialog.showSaveDialog(senderWin(e), { defaultPath: defaultName, filters: [{ name: 'Text', extensions: ['txt', 'md'] }] });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, text, 'utf8');
+    return r.filePath;
+  });
+
+  ipcMain.handle('pdf:op', async (_e, name, args, password) => {
+    if (!OPS.includes(name)) throw new Error(`Unbekannte Operation: ${name}`);
+    const fn = ops[name];
+    try {
+      const result = await ops.withPassword(password || '', () => fn(...(args || [])));
+      return { ok: true, result };
+    } catch (err) {
+      return { ok: false, error: err.message, code: err.code };
+    }
+  });
+
+  ipcMain.handle('settings:get', () => settings.publicView());
+  ipcMain.handle('settings:set', (_e, patch) => {
+    const v = settings.update(patch || {});
+    if ('theme' in (patch || {})) nativeTheme.themeSource = themeSource(v.theme);
+    return v;
+  });
+  ipcMain.handle('settings:setApiKey', async (_e, key) => {
+    settings.setApiKey(key);
+    if (!key) return { ok: true };
+    return ai.test();
+  });
+  ipcMain.handle('settings:clearRecent', () => {
+    settings.data.recent = [];
+    settings.save();
+  });
+
+  ipcMain.handle('ai:run', async (e, req) => {
+    const wc = e.sender;
+    return ai.run(req, (t) => {
+      if (!wc.isDestroyed()) wc.send('ai:chunk', req.id, t);
+    });
+  });
+  ipcMain.handle('ai:cancel', (_e, id) => ai.cancel(id));
+}
+
+function themeSource(t) {
+  return t === 'hell' ? 'light' : t === 'dunkel' ? 'dark' : 'system';
+}
+
+app.whenReady().then(() => {
+  settings = new Settings(app.getPath('userData'), safeStorage);
+  nativeTheme.themeSource = themeSource(settings.data.theme);
+  ai = new Ai(
+    () => settings.getApiKey(),
+    () => ({ model: settings.data.aiModel, effort: settings.data.aiEffort }),
+  );
+  Menu.setApplicationMenu(null);
+  registerIpc();
+  const files = pdfArgs(process.argv.slice(app.isPackaged ? 1 : 2));
+  if (process.env.ECHOWP_OPEN) files.push(process.env.ECHOWP_OPEN);
+  if (files.length) files.forEach((f) => createWindow(f));
+  else createWindow();
+});
+
+app.on('window-all-closed', () => app.quit());

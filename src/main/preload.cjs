@@ -1,0 +1,38 @@
+'use strict';
+// Brücke zwischen Oberfläche und Hauptprozess. Nur diese Funktionen sind im Fenster sichtbar.
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+const invoke = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
+
+contextBridge.exposeInMainWorld('echo', {
+  appInfo: () => invoke('app:info'),
+  confirmClose: () => invoke('app:confirmClose'),
+  newWindow: (file) => invoke('app:newWindow', file),
+  setTitle: (t) => invoke('app:setTitle', t),
+  openDefaultApps: () => invoke('app:openDefaultApps'),
+  openExternal: (u) => invoke('app:openExternal', u),
+  showInFolder: (f) => invoke('app:showInFolder', f),
+  toggleFullscreen: () => invoke('app:toggleFullscreen'),
+  onCloseRequested: (fn) => ipcRenderer.on('app:closeRequested', () => fn()),
+
+  openDialog: () => invoke('file:open'),
+  readFile: (f) => invoke('file:read', f),
+  pickPdfs: (multi) => invoke('file:pickPdfs', multi),
+  pickImages: () => invoke('file:pickImages'),
+  save: (f, bytes) => invoke('file:save', f, bytes),
+  saveAs: (name, bytes, title) => invoke('file:saveAs', name, bytes, title),
+  saveMany: (base, parts) => invoke('file:saveMany', base, parts),
+  saveText: (name, text) => invoke('file:saveText', name, text),
+  pathForFile: (file) => webUtils.getPathForFile(file),
+
+  op: (name, args, password) => invoke('pdf:op', name, args, password),
+
+  getSettings: () => invoke('settings:get'),
+  setSettings: (p) => invoke('settings:set', p),
+  setApiKey: (k) => invoke('settings:setApiKey', k),
+  clearRecent: () => invoke('settings:clearRecent'),
+
+  aiRun: (req) => invoke('ai:run', req),
+  aiCancel: (id) => invoke('ai:cancel', id),
+  onAiChunk: (fn) => ipcRenderer.on('ai:chunk', (_e, id, t) => fn(id, t)),
+});
