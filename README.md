@@ -58,6 +58,8 @@ Bearbeiten, Schwärzen und Signieren gibt es nur in der Windows-Version.
 **Updates ohne Neuinstallation** brauchen einen festen Signierschlüssel: im Repo unter **Settings → Secrets and
 variables → Actions** die Secrets `ANDROID_KEYSTORE_B64` und `ANDROID_KEYSTORE_PASSWORD` anlegen (derselbe
 EchoWP-Schlüssel wie bei Mail/Trainer). Ohne sie baut GitHub eine Testversion mit Debug-Signatur.
+Den Text für `ANDROID_KEYSTORE_B64` erzeugt in PowerShell (Pfad anpassen, Ergebnis liegt danach in der Zwischenablage):
+`[Convert]::ToBase64String([IO.File]::ReadAllBytes("E:\Nextcloud\echo-app.jks")) | Set-Clipboard`
 
 ## Funktionen
 

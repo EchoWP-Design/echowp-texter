@@ -54,7 +54,14 @@ jobs:
             exit 0
           fi
           mkdir -p keystore
-          printf '%s' "$KS_B64" | tr -d ' \r\n' | base64 -d > keystore/echowp-release.jks
+          # Verträgt auch die Ausgabe von „certutil -encode“ (Kopf-/Fußzeilen) und Zeilenumbrüche
+          printf '%s\n' "$KS_B64" | grep -v -- '-----' | sed -E 's/^data:[^,]*,//' | tr -d ' \t\r\n' > keystore/b64.txt
+          if ! base64 -d keystore/b64.txt > keystore/echowp-release.jks 2>/dev/null; then
+            echo "::error::ANDROID_KEYSTORE_B64 ist kein gültiger Base64-Text ($(wc -c < keystore/b64.txt) Zeichen). Bitte neu erzeugen (Anleitung README)."
+            exit 1
+          fi
+          rm keystore/b64.txt
+          echo "Schlüsseldatei: $(wc -c < keystore/echowp-release.jks) Bytes"
           keytool -list -keystore keystore/echowp-release.jks -storepass "$KS_PW" > /dev/null || { echo "::error::Keystore oder Passwort ungültig"; exit 1; }
           # Schlüsselname (Alias) aus der Datei lesen, damit jede EchoWP-Schlüsseldatei passt
           ALIAS=$(keytool -list -v -keystore keystore/echowp-release.jks -storepass "$KS_PW" | sed -nE 's/^Alias name: (.*)$/\1/p; s/^Aliasname: (.*)$/\1/p' | head -1)
