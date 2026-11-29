@@ -5,7 +5,7 @@
 PDF-Programm für Windows im EchoWP-Design: lesen, kommentieren, bearbeiten, schwärzen, unterschreiben –
 mit Menüband wie in Office und KI-Hilfe über Claude. Privat für Jan und Familie.
 
-**Aktuelle Version: 0.2.0** (Phase 2)
+**Aktuelle Version: 1.0.0**
 
 ## Installieren (Windows 10/11)
 
@@ -23,9 +23,9 @@ Windows erlaubt das nur über die Einstellungen:
 
 ### Neue Version veröffentlichen (damit der Update-Hinweis erscheint)
 
-Auf GitHub **Releases → Draft a new release** → bei „Choose a tag“ `v0.2.0` eintippen (immer `v` + Versionsnummer) →
-Titel z. B. „EchoWP-Texter 0.2.0“ → in die Beschreibung, was neu ist → **Publish release**. Nach ca. 5 Minuten hängt
-GitHub Actions `EchoWP-Texter-Setup-0.2.0.exe` an. Alle installierten Programme mit älterer Version zeigen dann beim
+Auf GitHub **Releases → Draft a new release** → bei „Choose a tag“ `v1.0.0` eintippen (immer `v` + Versionsnummer) →
+Titel z. B. „EchoWP-Texter 1.0.0“ → in die Beschreibung, was neu ist → **Publish release**. Nach ca. 5 Minuten hängt
+GitHub Actions `EchoWP-Texter-Setup.exe` an. Alle installierten Programme mit älterer Version zeigen dann beim
 Start den Hinweis „Neue Version verfügbar“.
 
 ### Digital signieren

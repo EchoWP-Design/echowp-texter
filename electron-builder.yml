@@ -13,6 +13,22 @@ files:
   - "!**/*.map"
   # Sprachdaten für die Texterkennung: nur die kompakten Modelle (4.0.0_best_int) mitnehmen
   - "!node_modules/@tesseract.js-data/*/4.0.0/**"
+  # Texterkennung: unter Node lädt tesseract.js 7 immer die Kerne ohne „-lstm“ im Namen
+  # (siehe src/worker-script/node/getCore.js). Die .wasm.js-Kopien sind nur für Browser.
+  - "!node_modules/tesseract.js-core/*.wasm.js"
+  - "!node_modules/tesseract.js-core/*-lstm.{js,wasm}"
+  # Nicht benötigte Teile von Bibliotheken
+  - "!node_modules/**/{README,CHANGELOG,HISTORY}*"
+  - "!node_modules/**/*.{d.ts,d.mts,d.cts,ts,mts,cts,flow}"
+  - "!node_modules/**/{test,tests,__tests__,docs,example,examples}/**"
+  - "!node_modules/pdf-lib/{es,dist}/**"
+  - "!node_modules/node-forge/dist/**"
+  - "!node_modules/@anthropic-ai/sdk/src/**"
+# Nur deutsche und englische Oberflächentexte von Chromium mitnehmen (spart ~40 MB)
+electronLanguages:
+  - de
+  - en-US
+compression: maximum
 asarUnpack:
   - node_modules/@embedpdf/pdfium/dist/pdfium.wasm
 fileAssociations:

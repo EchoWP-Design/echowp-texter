@@ -4,7 +4,7 @@ name: Build EchoWP-Texter
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'branding/**']
+    paths-ignore: ['**.md', 'branding/**', 'mobile/**', '.github/workflows/android.yml']
   pull_request:
   workflow_dispatch:
   release:
@@ -57,6 +57,11 @@ jobs:
         run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Gepacktes Programm prüfen (Texterkennung, Signieren)
+        run: node --test test/packaged.test.cjs
+        env:
+          ECHOWP_PACKAGED_EXE: ${{ github.workspace }}\release\win-unpacked\EchoWP-Texter.exe
 
       - name: Installer als Artefakt
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

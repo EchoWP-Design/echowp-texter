@@ -1,7 +1,7 @@
 # Übergabe
 
 ## Ziel der Sitzung
-Phase 2 von EchoWP-Texter: digitale Signatur, Texterkennung, Lesezeichen, Kommentarliste, Update-Hinweis (Version 0.2.0).
+Phase 2 von EchoWP-Texter: digitale Signatur, Texterkennung, Lesezeichen, Kommentarliste, Update-Hinweis (Version 1.0.0).
 
 ## Erledigt
 - Phase 1 (PR #1) in `main` gemergt.
@@ -17,7 +17,7 @@ Phase 2 von EchoWP-Texter: digitale Signatur, Texterkennung, Lesezeichen, Kommen
 - Tests: 29 Kern/Unit (inkl. `test/phase2.test.cjs`) + 2 Ende-zu-Ende; gepacktes Linux-Programm (asar) zusätzlich von Hand geprüft.
 
 ## Offen / nächster Schritt
-- Jan testet 0.2.0 unter Windows; erstes GitHub-Release `v0.2.0` anlegen (Anleitung in README), damit Update-Hinweise greifen.
+- Jan testet 1.0.0 unter Windows; erstes GitHub-Release `v1.0.0` anlegen (Anleitung in README), damit Update-Hinweise greifen.
 - Danach (Jans Wunsch): Android-APK als eigene schlanke App (Vorschlag Flutter wie EchoWP-Mail), Funktionsumfang vorher mit Jan abstimmen.
 - Phase 3 laut README.
 

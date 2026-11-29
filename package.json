@@ -1,6 +1,6 @@
 {
   "name": "echowp-texter",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "EchoWP-Texter – PDF-Programm für Windows (lesen, bearbeiten, schwärzen, KI)",
   "main": "src/main/main.cjs",
   "scripts": {
