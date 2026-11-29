@@ -1,29 +1,35 @@
 # Übergabe
 
 ## Ziel der Sitzung
-Phase 1 von EchoWP-Texter: lauffähiges Windows-PDF-Programm mit Menüband, Bearbeiten, Schwärzen, KI, Installer.
+Phase 2 von EchoWP-Texter: digitale Signatur, Texterkennung, Lesezeichen, Kommentarliste, Update-Hinweis (Version 0.2.0).
 
 ## Erledigt
-- Electron-App mit Office-Menüband (8 Registerkarten), Startseite, Datei-Ansicht, Seitenleiste, KI-Leiste.
-- PDF-Kern mit PDFium (WASM): Seitenoperationen, echtes Schwärzen, Text/Bild einfügen, Text ersetzen, Passwort, Metadaten.
-- pdf.js-Editoren: Textmarker, Freihand, Textfeld, Bild-Stempel; Formulare ausfüllen und speichern.
-- KI über Anthropic SDK (claude-opus-5-5, Streaming, Fallback „default“), Schlüssel per safeStorage/DPAPI.
-- NSIS-Installer mit .pdf-Zuordnung und Registrierung für „Standard-Apps“ (build/installer.nsh).
-- Tests: 17 Kern/Unit + 1 Ende-zu-Ende (Playwright-Electron) – lokal grün unter Linux/xvfb.
+- Phase 1 (PR #1) in `main` gemergt.
+- Digitale Signatur (`src/main/engine/sign.cjs`): PAdES Baseline B (ETSI.CAdES.detached, signing-certificate-v2), inkrementell
+  angehängt (klassische Querverweistabelle oder XRef-Stream wie im Original), sichtbarer Stempel oder unsichtbar, eigenes
+  Zertifikat (RSA 3072, .pfx AES-256), Prüfung inkl. Vertrauenskette gegen Mozilla-Stammliste. Mit poppler `pdfsig` geprüft.
+- Texterkennung (`ocr.cjs`): PDFium rendert 300 dpi Graustufen → tesseract.js (deu+eng, best_int, nur lokal) → unsichtbarer Text
+  (Rendermodus 3) pro Wort, Helvetica wenn WinAnsi reicht. Seiten mit Text (>3 Zeichen) werden übersprungen.
+- Kommentarliste + Lesezeichen (`structure.cjs`): PDFium liest/löscht/ändert Kommentare; Lesezeichen schreibt pdf-lib neu.
+- Update-Hinweis (`src/main/updates.cjs`): GitHub-API „releases/latest“, nur Hinweis + Link, kein Auto-Install.
+- Oberfläche: Seitenleiste mit Reitern (Seiten/Lesezeichen/Kommentare), Signatur-Plakette in der Statusleiste, Warnung vor
+  Änderungen an signierten Dokumenten, Scan-Hinweis beim Öffnen, Update-Leiste.
+- Tests: 29 Kern/Unit (inkl. `test/phase2.test.cjs`) + 2 Ende-zu-Ende; gepacktes Linux-Programm (asar) zusätzlich von Hand geprüft.
 
 ## Offen / nächster Schritt
-- Erster Windows-Build in GitHub Actions prüfen (Installer starten, Doppelklick auf PDF, Standard-App).
-- Phase 2: digitale Signatur (PAdES, @signpdf), OCR (tesseract.js, deu+eng offline), Lesezeichen, Kommentarliste.
+- Jan testet 0.2.0 unter Windows; erstes GitHub-Release `v0.2.0` anlegen (Anleitung in README), damit Update-Hinweise greifen.
+- Danach (Jans Wunsch): Android-APK als eigene schlanke App (Vorschlag Flutter wie EchoWP-Mail), Funktionsumfang vorher mit Jan abstimmen.
+- Phase 3 laut README.
 
 ## Entscheidungen
-- Electron statt Flutter: pdf.js + PDFium bringen fertige Anzeige/Editoren; alles MIT/Apache/BSD (kein AGPL-MuPDF).
-- Schwärzen über Redact-Annotation + EPDFPage_ApplyRedactions, danach schwarze Kästen als Seiteninhalt.
-- Strukturelle Rückgängig-Schritte als Byte-Stände (max. 25); pdf.js-Editoren haben eigenes Rückgängig.
+- Signieren immer als neue Datei; jede Strukturänderung an signierten Dokumenten fragt vorher nach.
+- Zertifikat-Passwort wird nie gespeichert, nur der Pfad zur .pfx (nur vom Hauptprozess setzbar).
+- OCR-Daten werden ins Benutzerprofil (`userData/tessdata`) kopiert; tesseract.js darf nie aus dem Internet laden.
 
 ## Bekannte Probleme
-- „Suchen & schwärzen“ schätzt Zeichenbreiten (gleichmäßig) – Markierung vor dem Anwenden prüfen.
-- Gescannte Seiten haben ohne OCR keinen Text (Suche/Schwärzen per Suche greifen nicht).
-- Installer ist nicht signiert → SmartScreen-Hinweis.
+- pdf-lib liest bei Objekt-Streams die inkrementelle Aktualisierung nicht immer (nur intern relevant; PDFium/poppler lesen korrekt).
+- Signaturprüfung: keine Sperrlisten (CRL/OCSP), keine Zeitstempel; Windows-Zertifikatsspeicher wird nicht genutzt.
+- Texterkennung bei schiefen oder sehr schlechten Scans ungenauer; gedrehte Seiten werden über die Seitenmatrix korrekt gelegt.
 
 ## Zustand
-Branch `claude/project-thread-txwtye`, PR nach `main` offen.
+Branch `claude/project-thread-txwtye` (von `main` neu), PR für Phase 2.

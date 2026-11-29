@@ -33,7 +33,8 @@ export const TABS = [
         items: [['b', 'highlight', 'Text­marker', 'highlight', 'Text farbig markieren'], ['b', 'ink', 'Freihand', 'ink', 'Zeichnen oder Unterstreichen'], ['b', 'freetext', 'Textfeld', 'freetext', 'Kommentar-Text auf die Seite schreiben'], ['b', 'stamp', 'Bild-Stempel', 'stamp', 'Bild als Kommentar einfügen']],
       },
       { label: 'Farbe', colors: true },
-      { label: 'Unterschreiben', items: [['b', 'signature', 'Unter­schrift', 'signature', 'Unterschrift zeichnen und einfügen']] },
+      { label: 'Unterschreiben', items: [['b', 'signature', 'Unter­schrift', 'signature', 'Unterschrift zeichnen und einfügen'], ['b', 'certsign', 'Digital signieren', 'certsign', 'Mit Zertifikat rechtssicher signieren']] },
+      { label: 'Übersicht', items: [['b', 'commentlist', 'Kommentar­liste', 'comments', 'Alle Kommentare in der Seitenleiste']] },
       { label: 'Abschließen', items: [['b', 'flatten', 'Einbrennen', 'flatten', 'Kommentare und Formulare fest in die Seiten übernehmen']] },
     ],
   },
@@ -44,6 +45,8 @@ export const TABS = [
       { label: 'Text', items: [['b', 'addtext', 'Text einfügen', 'addtext', 'Neuen Text fest in die Seite schreiben'], ['b', 'replacetext', 'Text ersetzen', 'edittext', 'Bereich entfernen und neuen Text schreiben']] },
       { label: 'Bilder', items: [['b', 'image', 'Bild einfügen', 'image', 'PNG oder JPEG in die Seite einfügen']] },
       { label: 'Formulare', items: [['b', 'select', 'Ausfüllen', 'form', 'Formularfelder anklicken und ausfüllen'], ['s', 'flatten', 'Einbrennen', 'flatten']] },
+      { label: 'Scan', items: [['b', 'ocr', 'Text erkennen', 'ocr', 'Gescannte Seiten durchsuchbar machen (OCR, offline)']] },
+      { label: 'Gliederung', items: [['b', 'bookmarks', 'Lesezeichen', 'bookmark', 'Inhaltsverzeichnis anzeigen und bearbeiten']] },
       { label: 'Export', items: [['b', 'exporttext', 'Als Text', 'text', 'Text als .txt speichern']] },
     ],
   },
@@ -70,6 +73,15 @@ export const TABS = [
           ['b', 'redactapply', 'Schwärzungen anwenden', 'redactapply', 'Inhalte endgültig entfernen'],
         ],
       },
+      {
+        label: 'Digitale Signatur',
+        items: [
+          ['b', 'certsign', 'Digital signieren', 'certsign', 'Sichtbare Signatur: Bereich aufziehen'],
+          ['s', 'certsigninv', 'Unsichtbar signieren', 'certsign', 'Signatur ohne Stempel auf der Seite'],
+          ['s', 'certverify', 'Signaturen prüfen', 'shield'],
+          ['s', 'certmanage', 'Zertifikat', 'key', 'Zertifikat auswählen oder eigenes erstellen'],
+        ],
+      },
       { label: 'Passwort', items: [['b', 'protect', 'Mit Passwort schützen', 'lock'], ['b', 'unprotect', 'Schutz entfernen', 'unlock']] },
       { label: 'Dokument', items: [['b', 'props', 'Eigen­schaften', 'props', 'Titel, Autor, Metadaten']] },
     ],
@@ -87,7 +99,7 @@ export const TABS = [
     id: 'ansicht',
     label: 'Ansicht',
     groups: [
-      { label: 'Bereiche', items: [['b', 'sidebar', 'Seitenleiste', 'sidebar'], ['b', 'aipanel', 'KI-Hilfe', 'ai']] },
+      { label: 'Bereiche', items: [['b', 'sidebar', 'Seitenleiste', 'sidebar'], ['s', 'pages', 'Seiten', 'single'], ['s', 'bookmarks', 'Lesezeichen', 'bookmark'], ['s', 'commentlist', 'Kommentare', 'comments'], ['b', 'aipanel', 'KI-Hilfe', 'ai']] },
       { label: 'Seitenanzeige', items: [['b', 'single', 'Einzelseite', 'single'], ['b', 'double', 'Doppelseite', 'double'], ['b', 'wrapped', 'Nebeneinander', 'scroll']] },
       { label: 'Zoom', items: [['s', 'zoomin', 'Vergrößern', 'zoomin'], ['s', 'zoomout', 'Verkleinern', 'zoomout'], ['s', 'fitwidth', 'Seitenbreite', 'fitwidth'], ['s', 'fitpage', 'Ganze Seite', 'fitpage']] },
       { label: 'Fenster', items: [['b', 'theme', 'Hell / Dunkel', 'dark'], ['b', 'fullscreen', 'Vollbild', 'fullscreen', 'F11'], ['b', 'newwindow', 'Neues Fenster', 'window', 'Strg+N'], ['b', 'defaultapp', 'Als Standard', 'default', 'Als Standard-PDF-Programm festlegen']] },
@@ -95,7 +107,7 @@ export const TABS = [
   },
 ];
 
-const TOGGLES = new Set(['select', 'hand', 'highlight', 'ink', 'freetext', 'stamp', 'redact', 'replacetext', 'addtext', 'image', 'signature']);
+const TOGGLES = new Set(['select', 'hand', 'highlight', 'ink', 'freetext', 'stamp', 'redact', 'replacetext', 'addtext', 'image', 'signature', 'certsign']);
 let buttons = [];
 
 export function buildRibbon(tabsEl, ribbonEl, qatEl, commands) {

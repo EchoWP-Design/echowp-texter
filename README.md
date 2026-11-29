@@ -5,7 +5,7 @@
 PDF-Programm für Windows im EchoWP-Design: lesen, kommentieren, bearbeiten, schwärzen, unterschreiben –
 mit Menüband wie in Office und KI-Hilfe über Claude. Privat für Jan und Familie.
 
-**Aktuelle Version: 0.1.0** (Phase 1)
+**Aktuelle Version: 0.2.0** (Phase 2)
 
 ## Installieren (Windows 10/11)
 
@@ -20,6 +20,20 @@ mit Menüband wie in Office und KI-Hilfe über Claude. Privat für Jan und Famil
 Windows erlaubt das nur über die Einstellungen:
 **Einstellungen → Apps → Standard-Apps** → oben `.pdf` eintippen → aktuelles Programm anklicken → **EchoWP-Texter** →
 **Als Standard festlegen**. Im Programm führt **Ansicht → Als Standard** direkt dorthin.
+
+### Neue Version veröffentlichen (damit der Update-Hinweis erscheint)
+
+Auf GitHub **Releases → Draft a new release** → bei „Choose a tag“ `v0.2.0` eintippen (immer `v` + Versionsnummer) →
+Titel z. B. „EchoWP-Texter 0.2.0“ → in die Beschreibung, was neu ist → **Publish release**. Nach ca. 5 Minuten hängt
+GitHub Actions `EchoWP-Texter-Setup-0.2.0.exe` an. Alle installierten Programme mit älterer Version zeigen dann beim
+Start den Hinweis „Neue Version verfügbar“.
+
+### Digital signieren
+
+Registerkarte **Schützen → Digital signieren**. Beim ersten Mal: vorhandenes Zertifikat (.pfx/.p12) wählen oder ein
+eigenes erstellen (reicht für Familie und Bekannte; Behörden verlangen ein Zertifikat einer anerkannten Stelle).
+Das Zertifikat-Passwort wird bei jeder Signatur abgefragt und nie gespeichert. Das signierte Dokument wird als neue
+Datei gespeichert – danach nicht mehr ändern, sonst wird die Signatur ungültig.
 
 ### KI-Hilfe einrichten
 
@@ -37,6 +51,10 @@ nach GitHub geschrieben. Für die KI wird das geöffnete PDF an die Claude API g
 | Seiten | Drehen, löschen, leere Seite, aus anderer PDF einfügen, per Ziehen umsortieren, extrahieren, teilen, zusammenführen, Bilder → PDF |
 | Schützen | **Echtes Schwärzen** (Text, Bilder und Grafik werden aus der Datei entfernt, nicht nur überdeckt): Bereich, markierter Text oder „Suchen & schwärzen“. Passwortschutz (AES) mit Rechten, Schutz entfernen, Metadaten |
 | Unterschreiben | Unterschrift zeichnen (Maus/Stift/Touch), merken und auf der Seite platzieren |
+| Digital signieren | Signatur mit Zertifikat (.pfx/.p12, PAdES), sichtbar mit Stempel oder unsichtbar; eigenes Zertifikat erstellen; Signaturen prüfen (unverändert? Aussteller vertrauenswürdig?) mit Anzeige in der Statusleiste |
+| Scans | Texterkennung (OCR) Deutsch/Englisch komplett offline: Text liegt unsichtbar über dem Bild, danach suchen, kopieren, schwärzen, KI |
+| Übersicht | Seitenleiste mit Seiten, Lesezeichen (anlegen, umbenennen, verschachteln, sortieren) und Kommentarliste (filtern, springen, bearbeiten, löschen) |
+| Updates | Hinweis beim Start, wenn auf GitHub eine neue Version veröffentlicht ist (Herunterladen, Was ist neu?, Überspringen) |
 | KI (Claude) | Zusammenfassen, Fristen & Beträge als Tabelle, einfach erklärt, Fragen zum Dokument (Chat), markierten Text umformulieren / formeller / korrigieren / übersetzen |
 
 Tastatur: Strg+O öffnen · Strg+S speichern · Strg+Umschalt+S speichern unter · Strg+P drucken · Strg+F suchen ·
@@ -46,9 +64,10 @@ Strg+Z/Y rückgängig/wiederholen · Strg +/−/0 Zoom · F11 Vollbild · Esc We
 
 | Phase | Inhalt |
 |---|---|
-| 2 | Digitale Signatur mit Zertifikat (PAdES), OCR für Scans (Deutsch/Englisch, offline), Kommentarliste, Lesezeichen/Inhaltsverzeichnis |
+| ✓ 2 | Digitale Signatur mit Zertifikat (PAdES), OCR für Scans (Deutsch/Englisch, offline), Kommentarliste, Lesezeichen, Update-Hinweis |
+| 2b | Android-App (eigene, schlanke App im gleichen Design) |
 | 3 | Vorhandenen Text direkt im Absatz bearbeiten, Formularfelder anlegen, Vergleichen zweier PDFs, Export nach Word/Bild, KI-Formular-Ausfüllhilfe |
-| 4 | Selbst-Update, eigene Code-Signatur |
+| 4 | Selbst-Update (automatisch installieren), eigene Code-Signatur |
 
 ## Technik (für Entwickler)
 

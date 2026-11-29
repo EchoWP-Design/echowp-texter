@@ -12,6 +12,11 @@ const DEFAULTS = {
   aiModel: 'claude-opus-5-5',
   author: '',
   apiKeyEnc: '',
+  certPath: '', // Pfad zur .pfx-Datei für digitale Signaturen (Passwort wird nie gespeichert)
+  signReason: '',
+  signLocation: '',
+  updateCheck: true,
+  skippedVersion: '',
 };
 
 class Settings {
@@ -41,10 +46,16 @@ class Settings {
   }
 
   update(patch) {
-    const allowed = ['theme', 'aiEffort', 'aiModel', 'author'];
+    const allowed = ['theme', 'aiEffort', 'aiModel', 'author', 'signReason', 'signLocation', 'updateCheck', 'skippedVersion'];
     for (const k of allowed) if (k in patch) this.data[k] = patch[k];
     this.save();
     return this.publicView();
+  }
+
+  /** Nur der Hauptprozess setzt den Zertifikatspfad (nach Dateiauswahl). */
+  setCertPath(file) {
+    this.data.certPath = file ? String(file) : '';
+    this.save();
   }
 
   addRecent(file) {

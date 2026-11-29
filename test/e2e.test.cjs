@@ -172,3 +172,138 @@ async function mainFlow(s, file) {
   const bad = s.errors.filter((e) => !/Autofill|DevTools|Electron Security Warning/.test(e));
   assert.deepEqual(bad, []);
 }
+
+// ---------- Phase 2 im echten Fenster ----------
+
+test('Signieren, Texterkennung, Lesezeichen, Kommentare, Update-Hinweis', { timeout: 240000 }, async () => {
+  const http = require('node:http');
+  const sign = require('../src/main/engine/sign.cjs');
+  const ops = require('../src/main/engine/ops.cjs');
+  const { PDFName, PDFString, PDFHexString } = require('pdf-lib');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'echowp-p2-'));
+  // Dokument: Seite 1 Text mit Notiz, Seite 2 eingescannt (nur Bild)
+  const scan = await ops.imagesToPdf([{ data: fs.readFileSync(path.join(__dirname, 'fixtures', 'scan.png')) }]);
+  const pd = await PDFDocument.create();
+  const f = await pd.embedFont(StandardFonts.Helvetica);
+  pd.addPage([595, 842]).drawText('Mietvertrag Seite 1', { x: 60, y: 760, size: 22, font: f });
+  const [scanPage] = await pd.copyPages(await PDFDocument.load(scan), [0]);
+  pd.addPage(scanPage);
+  const note = pd.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [400, 740, 420, 760], Contents: PDFHexString.fromText('Bitte gegenlesen'), T: PDFString.of('Oma') });
+  pd.getPage(0).node.set(PDFName.of('Annots'), pd.context.obj([pd.context.register(note)]));
+  const file = path.join(tmp, 'Vertrag.pdf');
+  fs.writeFileSync(file, await pd.save());
+
+  // Zertifikat vorbereiten (wie nach „Eigenes Zertifikat erstellen“)
+  const certFile = path.join(tmp, 'Test.pfx');
+  fs.writeFileSync(certFile, sign.createSelfSigned({ name: 'Test Person', password: 'geheim12' }));
+  const userdata = path.join(tmp, 'userdata');
+  fs.mkdirSync(userdata, { recursive: true });
+  fs.writeFileSync(path.join(userdata, 'settings.json'), JSON.stringify({ certPath: certFile }));
+
+  // Falscher GitHub-Server mit einer neueren Version
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://github.com/EchoWP-Design/echowp-texter/releases/tag/v9.9.9', body: 'Alles neu', assets: [] }));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+
+  const s = await launch({ ECHOWP_OPEN: file, ECHOWP_USERDATA: userdata, ECHOWP_UPDATE_URL: `http://127.0.0.1:${server.address().port}/latest` });
+  const { win, app } = s;
+  try {
+    await win.waitForSelector('.page[data-page-number="1"] canvas', { timeout: 30000 });
+
+    // Update-Hinweis
+    await win.waitForSelector('#updateBar:not([hidden])', { timeout: 15000 });
+    assert.match(await win.locator('#updateBar').textContent(), /9\.9\.9/);
+    await shot(win, '10-update-hinweis');
+    await win.click('#updateBar [data-u="skip"]');
+    assert.equal(await win.evaluate(() => window.__echo.state.settings.skippedVersion), '9.9.9');
+
+    // Kommentarliste
+    await win.click('.stab[data-side="comments"]');
+    await win.waitForSelector('#commentsPane .citem', { timeout: 15000 });
+    assert.match(await win.locator('#commentsPane .citem').first().textContent(), /Bitte gegenlesen/);
+    await shot(win, '11-kommentare');
+
+    // Lesezeichen anlegen (über die Seitenleiste)
+    await win.click('.stab[data-side="outline"]');
+    await win.waitForSelector('#outlinePane [data-a="add"]');
+    await win.click('#outlinePane [data-a="add"]');
+    await win.fill('#f_t', 'Vertragsbeginn');
+    await win.click('dialog [data-act="ok"]');
+    await win.waitForSelector('#outlinePane .bm', { timeout: 15000 });
+    assert.match(await win.locator('#outlinePane .bm').first().textContent(), /Vertragsbeginn/);
+    await shot(win, '12-lesezeichen');
+
+    // Texterkennung für die eingescannte Seite
+    await win.click('.tab[data-tab="bearbeiten"]');
+    await win.click('#ribbon .rpanel:not([hidden]) [data-cmd="ocr"]');
+    await win.click('dialog [data-act="ok"]');
+    await win.waitForFunction(() => /Text erkannt/.test(document.querySelector('#toasts')?.textContent || ''), null, { timeout: 120000 });
+    assert.match(await win.locator('#toasts').textContent(), /auf 1 Seite\(n\) · 1 Seite\(n\) hatten schon Text/);
+    await win.fill('#findInput', 'Übermaß');
+    await win.press('#findInput', 'Enter');
+    await win.waitForFunction(() => /1 von 1/.test(document.querySelector('#findCount').textContent), null, { timeout: 20000 });
+    await shot(win, '13-texterkennung');
+    await win.fill('#findInput', '');
+
+    // Speichern (vor dem Signieren), damit Lesezeichen + Text im Dokument stehen
+    await win.evaluate(() => window.__echo.commands.save());
+    await win.waitForFunction(() => window.__echo.state.dirty === false, null, { timeout: 20000 });
+
+    // Digital signieren: Speichern-Dialog ersetzen, Bereich aufziehen, Passwort eingeben
+    const signedFile = path.join(tmp, 'Vertrag (signiert).pdf');
+    await app.evaluate(({ dialog }, target) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: target });
+    }, signedFile);
+    await win.click('.tab[data-tab="schuetzen"]');
+    await win.click('#ribbon .rpanel:not([hidden]) [data-cmd="certsign"]');
+    await win.evaluate(() => (document.querySelector('#viewerContainer').scrollTop = 0));
+    await win.waitForTimeout(300);
+    const box = await win.locator('.page[data-page-number="1"]').boundingBox();
+    await win.mouse.move(box.x + box.width * 0.5, box.y + 300);
+    await win.mouse.down();
+    await win.mouse.move(box.x + box.width * 0.9, box.y + 400, { steps: 5 });
+    await win.mouse.up();
+    await win.fill('#f_pw', 'geheim12');
+    await win.fill('#f_reason', 'Einverstanden');
+    await win.click('dialog [data-act="ok"]');
+    await win.waitForFunction(() => /signiert und gespeichert/.test(document.querySelector('#toasts')?.textContent || ''), null, { timeout: 30000 });
+    await win.waitForSelector('#sigBadge:not([hidden])', { timeout: 15000 });
+    assert.match(await win.locator('#sigBadge').textContent(), /Signiert/);
+    await win.waitForSelector('.page[data-page-number="1"] canvas', { timeout: 30000 });
+    await shot(win, '14-signiert');
+
+    const signed = fs.readFileSync(signedFile);
+    const [v] = sign.verifySignatures(signed);
+    assert.equal(v.intact, true, (v.problems || []).join());
+    assert.equal(v.signer, 'Test Person');
+    assert.equal(v.reason, 'Einverstanden');
+    const text = await ops.extractText(signed);
+    assert.match(text[1], /Rechnung Nr\. 4711/);
+    const st = require('../src/main/engine/structure.cjs');
+    assert.deepEqual((await st.getOutline(signed)).map((b) => b.title), ['Vertragsbeginn']);
+
+    // Signaturprüfung als Dialog
+    await win.click('#sigBadge');
+    await win.waitForSelector('dialog .sigrow');
+    assert.match(await win.locator('dialog .sigrow').textContent(), /unverändert/);
+    await shot(win, '15-signatur-pruefen');
+    await win.click('dialog [data-act="ok"]');
+
+    // Ändern eines signierten Dokuments → Warnung, Abbrechen ändert nichts
+    await win.click('.tab[data-tab="seiten"]');
+    await win.click('[data-cmd="rotr"]');
+    await win.waitForSelector('dialog');
+    assert.match(await win.locator('dialog').textContent(), /digital signiert/);
+    await win.click('dialog [data-act="cancel"]');
+    assert.equal(await win.evaluate(() => window.__echo.state.dirty), false);
+
+    const bad = s.errors.filter((e) => !/Autofill|DevTools|Electron Security Warning/.test(e));
+    assert.deepEqual(bad, []);
+  } finally {
+    await app.close().catch(() => {});
+    server.close();
+  }
+});

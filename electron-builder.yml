@@ -11,6 +11,8 @@ files:
   - build/icon.png
   - package.json
   - "!**/*.map"
+  # Sprachdaten für die Texterkennung: nur die kompakten Modelle (4.0.0_best_int) mitnehmen
+  - "!node_modules/@tesseract.js-data/*/4.0.0/**"
 asarUnpack:
   - node_modules/@embedpdf/pdfium/dist/pdfium.wasm
 fileAssociations:
