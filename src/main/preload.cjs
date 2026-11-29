@@ -7,7 +7,9 @@ const invoke = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
 contextBridge.exposeInMainWorld('echo', {
   appInfo: () => invoke('app:info'),
   confirmClose: () => invoke('app:confirmClose'),
+  cancelClose: () => invoke('app:cancelClose'),
   newWindow: (file) => invoke('app:newWindow', file),
+  openTab: (file) => invoke('app:openTab', file),
   setTitle: (t) => invoke('app:setTitle', t),
   openDefaultApps: () => invoke('app:openDefaultApps'),
   openExternal: (u) => invoke('app:openExternal', u),

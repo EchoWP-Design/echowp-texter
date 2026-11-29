@@ -1,10 +1,14 @@
 # Übergabe
 
 ## Ziel der Sitzung
-Phase 2 von EchoWP-Texter (digitale Signatur, Texterkennung, Lesezeichen, Kommentarliste, Update-Hinweis), Version 1.0.0,
+Version 1.0.1: Tabs wie bei Adobe (lösbar per Ziehen), kleinerer Installer. Davor: Phase 2 von EchoWP-Texter (digitale Signatur, Texterkennung, Lesezeichen, Kommentarliste, Update-Hinweis), Version 1.0.0,
 kleinerer Installer, Android-App.
 
 ## Erledigt
+- 1.0.1 Tabs (`src/main/tabs.cjs`): BaseWindow + eine WebContentsView je Dokument, Tableiste `src/renderer/tabs.html/.js`
+  (eigene Preload `tabs-preload.cjs`). Lösen/Verschieben bewegt die Ansicht, Dokumentzustand bleibt. Fenster schließen fragt
+  Tabs nacheinander (`app:cancelClose` bricht ab). Tests: e2e „Tabs“ (Ziehen aus der Leiste wird über TabManager simuliert).
+- 1.0.1 kleiner: `tool/after-pack.cjs` entfernt SwiftShader/Vulkan; nur relaxedsimd-Kern von tesseract, kein zlibjs, keine SDK-.mjs.
 - Phase 1 (PR #1) in `main` gemergt.
 - Digitale Signatur (`src/main/engine/sign.cjs`): PAdES Baseline B (ETSI.CAdES.detached, signing-certificate-v2), inkrementell
   angehängt (klassische Querverweistabelle oder XRef-Stream wie im Original), sichtbarer Stempel oder unsichtbar, eigenes

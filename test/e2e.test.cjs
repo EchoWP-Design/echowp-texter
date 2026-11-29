@@ -11,6 +11,17 @@ const { PDFDocument, StandardFonts } = require('pdf-lib');
 const root = path.join(__dirname, '..');
 const shots = process.env.ECHOWP_SHOTS || '';
 
+/** Erstes Dokumentfenster (nicht die Tableiste) finden. */
+async function docWindow(app) {
+  await app.firstWindow();
+  for (let i = 0; i < 300; i++) {
+    const w = app.windows().find((p) => p.url().endsWith('/index.html'));
+    if (w) return w;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('Kein Dokumentfenster gefunden');
+}
+
 async function makePdf(file, pages = 3) {
   const pd = await PDFDocument.create();
   const f = await pd.embedFont(StandardFonts.Helvetica);
@@ -34,7 +45,7 @@ async function launch(env = {}) {
     env: { ...process.env, ECHOWP_TEST: '1', ECHOWP_USERDATA: path.join(tmp, 'userdata'), ...env },
     executablePath: require('electron'),
   });
-  const win = await app.firstWindow();
+  const win = await docWindow(app);
   const errors = [];
   win.on('pageerror', (e) => errors.push(e.message));
   win.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -305,5 +316,89 @@ test('Signieren, Texterkennung, Lesezeichen, Kommentare, Update-Hinweis', { time
   } finally {
     await app.close().catch(() => {});
     server.close();
+  }
+});
+
+test('Tabs: zweites PDF als Tab, umsortieren, lösen, zurückziehen, schließen', { timeout: 120000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'echowp-tabs-'));
+  const a = path.join(tmp, 'Alpha.pdf');
+  const b = path.join(tmp, 'Beta.pdf');
+  await makePdf(a, 1);
+  await makePdf(b, 2);
+  const s = await launch({ ECHOWP_OPEN: a });
+  const { app, win } = s;
+  const hosts = () =>
+    app.evaluate(() => [...global.__echoTabs.hosts].map((h) => ({ tabs: h.tabs.map((t) => t.label), active: h.active?.label })));
+  const until = async (fn, ok) => {
+    for (let i = 0; i < 100; i++) {
+      const v = await fn();
+      if (ok(v)) return v;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return fn();
+  };
+  try {
+    await win.waitForFunction(() => window.__echo.state.pdf?.numPages === 1);
+
+    // Zweites PDF über „Öffnen“ landet als Tab im selben Fenster
+    await win.evaluate((f) => window.echo.openTab(f), b);
+    let h = await until(hosts, (v) => v[0]?.tabs[1] === 'Beta.pdf');
+    assert.deepEqual(h, [{ tabs: ['Alpha.pdf', 'Beta.pdf'], active: 'Beta.pdf' }]);
+
+    // Gleiche Datei noch einmal: kein doppelter Tab
+    await win.evaluate((f) => window.echo.openTab(f), b);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal((await hosts())[0].tabs.length, 2);
+
+    // Tableiste zeigt beide Tabs, Klick wechselt
+    const strip = app.windows().find((w) => w.url().endsWith('tabs.html'));
+    assert.ok(strip, 'Tableiste fehlt');
+    await strip.waitForFunction(() => document.querySelectorAll('.t').length === 2);
+    await strip.locator('.t', { hasText: 'Alpha.pdf' }).dispatchEvent('mousedown', { button: 0 });
+    h = await until(hosts, (v) => v[0].active === 'Alpha.pdf');
+    assert.equal(h[0].active, 'Alpha.pdf');
+    await shot(strip, '20-tableiste');
+
+    // Umsortieren per Ziehen in der Tableiste
+    await strip.locator('.t', { hasText: 'Beta.pdf' }).dragTo(strip.locator('.t', { hasText: 'Alpha.pdf' }), {
+      targetPosition: { x: 5, y: 10 },
+    });
+    h = await until(hosts, (v) => v[0].tabs[0] === 'Beta.pdf');
+    assert.deepEqual(h[0].tabs, ['Beta.pdf', 'Alpha.pdf']);
+
+    // Aus der Leiste gezogen und außerhalb losgelassen: eigenes Fenster
+    await app.evaluate(() => {
+      const m = global.__echoTabs;
+      const host = [...m.hosts][0];
+      const t = host.tabs.find((x) => x.label === 'Beta.pdf');
+      m.dragStart(host.strip.webContents, t.id);
+      m.dragEnd('none', { x: 400, y: 300 });
+    });
+    h = await until(hosts, (v) => v.length === 2);
+    assert.deepEqual(h.map((x) => x.tabs), [['Alpha.pdf'], ['Beta.pdf']]);
+
+    // Das gelöste Dokument ist unverändert da (gleiche Ansicht, nicht neu geladen)
+    const beta = app.windows().find((w) => w.url().endsWith('index.html') && w !== win);
+    assert.equal(await beta.evaluate(() => window.__echo.state.pdf?.numPages), 2);
+
+    // In die Tableiste des ersten Fensters zurückziehen: Fenster werden wieder eins
+    await app.evaluate(() => {
+      const m = global.__echoTabs;
+      const [first, second] = [...m.hosts];
+      m.dragStart(second.strip.webContents, second.tabs[0].id);
+      m.drop(first.strip.webContents, 0);
+      m.dragEnd('move', { x: 0, y: 0 });
+    });
+    h = await until(hosts, (v) => v.length === 1 && v[0].tabs.length === 2);
+    assert.deepEqual(h, [{ tabs: ['Beta.pdf', 'Alpha.pdf'], active: 'Beta.pdf' }]);
+
+    // Tab schließen über das ×
+    const strip2 = app.windows().find((w) => w.url().endsWith('tabs.html') && !w.isClosed());
+    await strip2.locator('.t', { hasText: 'Beta.pdf' }).locator('.x').click();
+    h = await until(hosts, (v) => v[0]?.tabs.length === 1);
+    assert.deepEqual(h, [{ tabs: ['Alpha.pdf'], active: 'Alpha.pdf' }]);
+    assert.deepEqual(s.errors, []);
+  } finally {
+    await app.close().catch(() => {});
   }
 });

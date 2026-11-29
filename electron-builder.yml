@@ -17,6 +17,11 @@ files:
   # (siehe src/worker-script/node/getCore.js). Die .wasm.js-Kopien sind nur für Browser.
   - "!node_modules/tesseract.js-core/*.wasm.js"
   - "!node_modules/tesseract.js-core/*-lstm.{js,wasm}"
+  # Electron unterstützt „relaxed SIMD“, daher lädt tesseract.js nur tesseract-core-relaxedsimd
+  - "!node_modules/tesseract.js-core/tesseract-core.{js,wasm}"
+  - "!node_modules/tesseract.js-core/tesseract-core-simd.{js,wasm}"
+  # zlibjs braucht tesseract.js nur im Browser; unter Node entpackt es mit dem eingebauten zlib
+  - "!node_modules/zlibjs/**"
   # Nicht benötigte Teile von Bibliotheken
   - "!node_modules/**/{README,CHANGELOG,HISTORY}*"
   - "!node_modules/**/*.{d.ts,d.mts,d.cts,ts,mts,cts,flow}"
@@ -24,6 +29,10 @@ files:
   - "!node_modules/pdf-lib/{es,dist}/**"
   - "!node_modules/node-forge/dist/**"
   - "!node_modules/@anthropic-ai/sdk/src/**"
+  # Das Programm lädt das SDK per require (CommonJS); die ESM-Kopien (.mjs) werden nie benutzt
+  - "!node_modules/@anthropic-ai/sdk/**/*.mjs"
+# Nach dem Packen: Software-Grafik für WebGL/Vulkan (SwiftShader) entfernen, das Programm nutzt kein WebGL
+afterPack: tool/after-pack.cjs
 # Nur deutsche und englische Oberflächentexte von Chromium mitnehmen (spart ~40 MB)
 electronLanguages:
   - de

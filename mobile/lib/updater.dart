@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-const appVersion = '1.0.0';
+const appVersion = '1.0.1';
 const releasesApi = 'https://api.github.com/repos/EchoWP-Design/echowp-texter/releases/latest';
 const releasePage = 'https://github.com/EchoWP-Design/echowp-texter/releases/latest';
 

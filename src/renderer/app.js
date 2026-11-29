@@ -194,8 +194,8 @@ async function openFile(file) {
     const f = file ? await echo.readFile(file) : await echo.openDialog();
     if (!f) return;
     if (state.pdf && (state.dirty || state.path)) {
-      // Wie Office: weitere Dateien in eigenem Fenster
-      await echo.newWindow(f.path);
+      // Wie bei Adobe: weitere Dateien als Tab im selben Fenster
+      await echo.openTab(f.path);
       return;
     }
     await loadPdf(f.bytes, { name: f.name, path: f.path });
@@ -725,7 +725,7 @@ async function extract() {
   const res = await busy('Extrahiere …', () => echo.op('extractPages', [bytes, pr.result], state.password));
   if (!res.ok) return toast(res.error, 'error');
   const saved = await echo.saveAs(`${baseName()}_Seiten_${r.range.replace(/[^\d,-]/g, '')}.pdf`, res.result, 'Extrahierte Seiten speichern');
-  if (saved && (await confirm('Fertig', `„${esc(saved.name)}“ gespeichert. In neuem Fenster öffnen?`, 'Öffnen'))) echo.newWindow(saved.path);
+  if (saved && (await confirm('Fertig', `„${esc(saved.name)}“ gespeichert. In neuem Tab öffnen?`, 'Öffnen'))) echo.openTab(saved.path);
 }
 
 async function splitDoc() {
@@ -1646,6 +1646,7 @@ async function init() {
 
   echo.onCloseRequested(async () => {
     if (await maybeSave()) echo.confirmClose();
+    else echo.cancelClose();
   });
 
   const info = await echo.appInfo();

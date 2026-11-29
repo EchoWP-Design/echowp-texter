@@ -12,6 +12,17 @@ const sign = require('../src/main/engine/sign.cjs');
 
 const exe = process.env.ECHOWP_PACKAGED_EXE;
 
+/** Erstes Dokumentfenster (nicht die Tableiste) finden. */
+async function docWindow(app) {
+  await app.firstWindow();
+  for (let i = 0; i < 300; i++) {
+    const w = app.windows().find((p) => p.url().endsWith('/index.html'));
+    if (w) return w;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('Kein Dokumentfenster gefunden');
+}
+
 test('Gepacktes Programm: Texterkennung, Signieren, Lesezeichen', { skip: !exe && 'ECHOWP_PACKAGED_EXE nicht gesetzt', timeout: 180000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'echowp-pack-'));
   const file = path.join(tmp, 'scan.pdf');
@@ -27,7 +38,7 @@ test('Gepacktes Programm: Texterkennung, Signieren, Lesezeichen', { skip: !exe &
     env: { ...process.env, ECHOWP_TEST: '1', ECHOWP_USERDATA: userdata, ECHOWP_OPEN: file },
   });
   try {
-    const win = await app.firstWindow();
+    const win = await docWindow(app);
     await win.waitForFunction(() => window.__echoReady === true, null, { timeout: 60000 });
     const r = await win.evaluate(async () => {
       const b = await window.__echo.currentBytes();
