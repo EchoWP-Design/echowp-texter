@@ -21,7 +21,7 @@ await build({
   legalComments: 'linked',
   logLevel: 'warning',
 });
-for (const f of ['index.html', 'styles.css']) cpSync(join(root, 'src', 'renderer', f), join(out, f));
+for (const f of ['index.html', 'styles.css', 'tabs.html', 'tabs.js']) cpSync(join(root, 'src', 'renderer', f), join(out, f));
 cpSync(join(pdfjs, 'build', 'pdf.worker.mjs'), join(out, 'pdfjs', 'pdf.worker.mjs'));
 cpSync(join(pdfjs, 'web', 'pdf_viewer.css'), join(out, 'pdfjs', 'pdf_viewer.css'));
 for (const d of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) cpSync(join(pdfjs, d), join(out, 'pdfjs', d), { recursive: true });

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+  <title>Tabs</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0a0a0a; overflow: hidden; user-select: none; }
+    body { font: 13px 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; color: #d8d8d8; }
+    #bar { display: flex; align-items: flex-end; height: 100%; padding: 0 6px; gap: 2px; box-sizing: border-box; }
+    .t {
+      position: relative; display: flex; align-items: center; gap: 6px; min-width: 70px; max-width: 220px; flex: 1 1 220px;
+      height: 30px; padding: 0 6px 0 12px; box-sizing: border-box; border-radius: 8px 8px 0 0; cursor: default;
+      background: #1c1c1c; color: #cfcfcf;
+    }
+    .t:hover { background: #262626; }
+    .t.on { background: #ffd400; color: #0a0a0a; font-weight: 600; }
+    .t .l { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .t .d { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+    .t .x {
+      flex: none; width: 20px; height: 20px; border: 0; border-radius: 4px; background: transparent; color: inherit;
+      font-size: 15px; line-height: 18px; padding: 0; cursor: pointer; opacity: .75;
+    }
+    .t .x:hover { opacity: 1; background: rgba(127, 127, 127, .3); }
+    .t.dragging { opacity: .4; }
+    #add {
+      flex: none; width: 28px; height: 28px; margin: 0 0 1px 4px; border: 0; border-radius: 6px; background: transparent;
+      color: #ffd400; font-size: 20px; line-height: 26px; padding: 0; cursor: pointer;
+    }
+    #add:hover { background: #262626; }
+    .mark { position: absolute; top: 4px; bottom: 0; width: 3px; background: #ffd400; border-radius: 2px; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div id="bar" role="tablist" aria-label="Geöffnete Dokumente"></div>
+  <script src="tabs.js"></script>
+</body>
+</html>

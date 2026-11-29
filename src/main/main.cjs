@@ -1,7 +1,7 @@
 'use strict';
 // EchoWP-Texter – Hauptprozess: Fenster, Dateien, PDF-Operationen, KI.
 
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, nativeTheme, Menu } = require('electron');
+const { app, ipcMain, dialog, shell, safeStorage, nativeTheme, Menu } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const ops = require('./engine/ops.cjs');
@@ -11,27 +11,30 @@ const ocr = require('./engine/ocr.cjs');
 const { checkForUpdate, safeUrl } = require('./updates.cjs');
 const { Settings } = require('./settings.cjs');
 const { Ai } = require('./ai.cjs');
+const { TabManager } = require('./tabs.cjs');
 
 const isTest = process.env.ECHOWP_TEST === '1';
 if (process.env.ECHOWP_USERDATA) app.setPath('userData', process.env.ECHOWP_USERDATA);
 
 let settings;
 let ai;
-const windows = new Set();
+const tabs = new TabManager({ isTest });
+if (isTest) global.__echoTabs = tabs;
 
-// Nur eine Programminstanz: weitere Aufrufe (Doppelklick auf PDF) öffnen ein neues Fenster.
+// Nur eine Programminstanz: weitere Aufrufe (Doppelklick auf PDF) öffnen einen neuen Tab im zuletzt benutzten Fenster.
 if (!isTest && !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', (_e, argv, cwd) => {
+    if (!app.isReady()) return;
     const files = pdfArgs(argv.slice(1), cwd);
-    if (files.length) files.forEach((f) => createWindow(f));
+    if (files.length) files.forEach((f) => tabs.openTab(f));
     else {
-      const w = [...windows][0];
-      if (w) {
-        if (w.isMinimized()) w.restore();
-        w.focus();
-      } else createWindow();
+      const h = tabs.lastHost;
+      if (h && !h.win.isDestroyed()) {
+        if (h.win.isMinimized()) h.win.restore();
+        h.win.focus();
+      } else tabs.newWindow();
     }
   });
 }
@@ -43,55 +46,8 @@ function pdfArgs(args, cwd = process.cwd()) {
     .filter((a) => fs.existsSync(a));
 }
 
-function createWindow(file) {
-  const win = new BrowserWindow({
-    width: 1400,
-    height: 900,
-    minWidth: 900,
-    minHeight: 600,
-    title: 'EchoWP-Texter',
-    backgroundColor: '#0A0A0A',
-    icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
-    show: false,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      spellcheck: true,
-    },
-  });
-  win.removeMenu();
-  win.__file = file || null;
-  windows.add(win);
-  win.on('closed', () => windows.delete(win));
-  win.once('ready-to-show', () => win.show());
-
-  // Externe Links im Standardbrowser öffnen, nie im Programm.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
-
-  // Schließen mit ungespeicherten Änderungen: Renderer fragt selbst nach.
-  let allowClose = false;
-  win.on('close', (e) => {
-    if (allowClose || isTest) return;
-    e.preventDefault();
-    win.webContents.send('app:closeRequested');
-  });
-  win.__allowClose = () => {
-    allowClose = true;
-    win.close();
-  };
-
-  win.loadFile(path.join(__dirname, '..', '..', 'dist', 'renderer', 'index.html'));
-  return win;
-}
-
 function senderWin(e) {
-  return BrowserWindow.fromWebContents(e.sender);
+  return tabs.winOf(e.sender);
 }
 
 function readPdf(file) {
@@ -122,17 +78,51 @@ function registerIpc() {
   ipcMain.handle('app:info', (e) => ({
     version: app.getVersion(),
     platform: process.platform,
-    file: senderWin(e)?.__file || null,
+    file: tabs.tabOf(e.sender)?.file || null,
     settings: settings.publicView(),
     darkSystem: nativeTheme.shouldUseDarkColors,
     test: isTest,
     updateCheck: !isTest || !!process.env.ECHOWP_UPDATE_URL,
   }));
-  ipcMain.handle('app:confirmClose', (e) => senderWin(e)?.__allowClose());
-  ipcMain.handle('app:newWindow', (_e, file) => {
-    createWindow(file);
+  ipcMain.handle('app:confirmClose', (e) => {
+    const t = tabs.tabOf(e.sender);
+    if (t) tabs.confirmClose(t);
   });
-  ipcMain.handle('app:setTitle', (e, t) => senderWin(e)?.setTitle(t));
+  ipcMain.handle('app:cancelClose', (e) => {
+    const t = tabs.tabOf(e.sender);
+    if (t) tabs.cancelClose(t);
+  });
+  ipcMain.handle('app:newWindow', (_e, file) => {
+    tabs.newWindow(file && fs.existsSync(file) ? file : null);
+  });
+  ipcMain.handle('app:openTab', (e, file) => {
+    const t = tabs.tabOf(e.sender);
+    tabs.openTab(file && fs.existsSync(file) ? file : null, t?.host);
+  });
+  ipcMain.handle('app:setTitle', (e, t) => {
+    const tab = tabs.tabOf(e.sender);
+    if (tab) tabs.setTitle(tab, t);
+  });
+
+  // Tableiste
+  const stripHost = (e) => tabs.strips.get(e.sender.id);
+  const tabById = (host, id) => host?.tabs.find((t) => t.id === id);
+  ipcMain.handle('tabs:select', (e, id) => {
+    const h = stripHost(e);
+    const t = tabById(h, id);
+    if (t) h.activate(t);
+  });
+  ipcMain.handle('tabs:close', (e, id) => {
+    const t = tabById(stripHost(e), id);
+    if (t) tabs.requestClose(t);
+  });
+  ipcMain.handle('tabs:add', (e) => {
+    const h = stripHost(e);
+    if (h) h.add(tabs.createTab());
+  });
+  ipcMain.handle('tabs:dragStart', (e, id) => tabs.dragStart(e.sender, id));
+  ipcMain.handle('tabs:drop', (e, index) => tabs.drop(e.sender, Number(index) || 0));
+  ipcMain.handle('tabs:dragEnd', (_e, effect, x, y) => tabs.dragEnd(String(effect), { x: Number(x), y: Number(y) }));
   ipcMain.handle('app:openDefaultApps', () => shell.openExternal('ms-settings:defaultapps'));
   ipcMain.handle('app:openExternal', (_e, url) => {
     if (/^https:\/\//.test(url)) shell.openExternal(url);
@@ -140,7 +130,7 @@ function registerIpc() {
   ipcMain.handle('app:showInFolder', (_e, file) => file && shell.showItemInFolder(file));
   ipcMain.handle('app:toggleFullscreen', (e) => {
     const w = senderWin(e);
-    w.setFullScreen(!w.isFullScreen());
+    w?.setFullScreen(!w.isFullScreen());
   });
 
   ipcMain.handle('file:open', async (e) => {
@@ -315,8 +305,10 @@ app.whenReady().then(() => {
   registerIpc();
   const files = pdfArgs(process.argv.slice(app.isPackaged ? 1 : 2));
   if (process.env.ECHOWP_OPEN) files.push(process.env.ECHOWP_OPEN);
-  if (files.length) files.forEach((f) => createWindow(f));
-  else createWindow();
+  if (files.length) {
+    const first = tabs.newWindow(files[0]);
+    files.slice(1).forEach((f) => tabs.openTab(f, first.host));
+  } else tabs.newWindow();
 });
 
 app.on('window-all-closed', () => app.quit());

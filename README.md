@@ -5,7 +5,7 @@
 PDF-Programm für Windows und Android im EchoWP-Design: lesen, kommentieren, bearbeiten, schwärzen, unterschreiben –
 mit Menüband wie in Office und KI-Hilfe über Claude. Privat für Jan und Familie.
 
-**Aktuelle Version: 1.0.0**
+**Aktuelle Version: 1.0.1**
 
 ## Installieren (Windows 10/11)
 
@@ -65,7 +65,7 @@ Den Text für `ANDROID_KEYSTORE_B64` erzeugt in PowerShell (Pfad anpassen, Ergeb
 
 | Bereich | Was geht |
 |---|---|
-| Anzeigen | Schnelle Anzeige, Seitenleiste mit Vorschaubildern, Zoom (Strg+Mausrad), Einzel-/Doppelseite, Suche mit Treffern, Hell/Dunkel, Drucken, mehrere Fenster |
+| Anzeigen | Schnelle Anzeige, Seitenleiste mit Vorschaubildern, Zoom (Strg+Mausrad), Einzel-/Doppelseite, Suche mit Treffern, Hell/Dunkel, Drucken, **Tabs** wie bei Adobe (weitere PDFs öffnen als Tab, Tab per Ziehen aus der Leiste in ein eigenes Fenster lösen und wieder zurückziehen) |
 | Kommentieren | Textmarker, Freihand, Textfeld, Bild-Stempel, Farben, Kommentare einbrennen |
 | Bearbeiten | Text fest einfügen, Text ersetzen (alter Text wird entfernt), Bild einfügen, Formulare ausfüllen, Text exportieren |
 | Seiten | Drehen, löschen, leere Seite, aus anderer PDF einfügen, per Ziehen umsortieren, extrahieren, teilen, zusammenführen, Bilder → PDF |
@@ -78,7 +78,7 @@ Den Text für `ANDROID_KEYSTORE_B64` erzeugt in PowerShell (Pfad anpassen, Ergeb
 | KI (Claude) | Zusammenfassen, Fristen & Beträge als Tabelle, einfach erklärt, Fragen zum Dokument (Chat), markierten Text umformulieren / formeller / korrigieren / übersetzen |
 
 Tastatur: Strg+O öffnen · Strg+S speichern · Strg+Umschalt+S speichern unter · Strg+P drucken · Strg+F suchen ·
-Strg+Z/Y rückgängig/wiederholen · Strg +/−/0 Zoom · F11 Vollbild · Esc Werkzeug beenden · Entf löscht ausgewählte Seiten (Seitenleiste).
+Strg+Z/Y rückgängig/wiederholen · Strg +/−/0 Zoom · F11 Vollbild · Strg+Tab nächster Tab · Strg+W Tab schließen · Strg+T neuer Tab · Strg+N neues Fenster · Esc Werkzeug beenden · Entf löscht ausgewählte Seiten (Seitenleiste).
 
 ## Geplant
 
