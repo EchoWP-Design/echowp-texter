@@ -23,7 +23,7 @@ kleinerer Installer, Android-App.
 
 ## Offen / nächster Schritt
 - Jan testet 1.0.0 unter Windows; erstes GitHub-Release `v1.0.0` anlegen (Anleitung in README), damit Update-Hinweise greifen.
-- Secrets `ANDROID_KEYSTORE_B64`/`_PASSWORD` fehlen noch → APK ist Testversion (Debug-Signatur). Vor Verteilung anlegen lassen.
+- Android-Signatur: eigener Schlüssel (PKCS12, bei Jan `E:\Nextcloud\echowp-texter-android.p12`), Secrets gesetzt, Zertifikat SHA-256 4856…f385. Nie wechseln.
 - Jan testet die APK am Handy (Öffnen mit, Teilen, KI); Kotlin-Teil ist nur im CI-Build geprüft.
 - Phase 3 laut README.
 
