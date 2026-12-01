@@ -9,6 +9,7 @@ import { AiPanel } from './ai-panel.js';
 import { drawSignature } from './signature.js';
 import { printDocument } from './print.js';
 import { OutlinePanel, CommentsPanel } from './panels.js';
+import { initPhase3 } from './phase3.js';
 
 const { AnnotationEditorType, AnnotationEditorParamsType, AnnotationMode } = pdfjsLib;
 pdfjsLib.GlobalWorkerOptions.workerSrc = './pdfjs/pdf.worker.mjs';
@@ -39,6 +40,7 @@ const state = {
   update: null,
 };
 const MAX_UNDO = 25;
+let phase3 = null; // siehe initPhase3 weiter unten
 
 // ---------- pdf.js-Anzeige ----------
 const container = $('#viewerContainer');
@@ -333,7 +335,7 @@ const EDITOR_TOOLS = {
   freetext: AnnotationEditorType.FREETEXT,
   stamp: AnnotationEditorType.STAMP,
 };
-const REGION_TOOLS = ['redact', 'replacetext', 'image', 'signature', 'addtext', 'certsign'];
+const REGION_TOOLS = ['redact', 'replacetext', 'image', 'signature', 'addtext', 'certsign', 'formfield'];
 const HINTS = {
   hand: 'Ziehen zum Verschieben der Ansicht',
   highlight: 'Text mit der Maus überstreichen, um ihn zu markieren',
@@ -346,6 +348,8 @@ const HINTS = {
   image: 'Bereich für das Bild aufziehen (oder klicken)',
   signature: 'Bereich für die Unterschrift aufziehen (oder klicken)',
   certsign: 'Bereich für die digitale Signatur aufziehen (oder klicken)',
+  edittext: 'Absatz anklicken und Text direkt ändern (Strg+Enter übernimmt)',
+  formfield: 'Bereich für das neue Formularfeld aufziehen (oder klicken)',
 };
 
 function setTool(tool, silent = false) {
@@ -361,6 +365,8 @@ function setTool(tool, silent = false) {
   }
   if (mode !== AnnotationEditorType.NONE) applyEditorColor();
   container.classList.toggle('tool-hand', tool === 'hand');
+  container.classList.toggle('tool-edittext', tool === 'edittext');
+  phase3?.onToolChange(tool);
   container.classList.toggle('tool-region', REGION_TOOLS.includes(tool));
   const hint = $('#toolHint');
   hint.textContent = HINTS[tool] ? `${HINTS[tool]}  ·  Esc beendet` : '';
@@ -455,6 +461,7 @@ function toPdfRect(pv, x0, y0, x1, y1) {
 }
 
 async function regionDone(tool, page, rect, point, click) {
+  if (tool === 'formfield') return phase3.createField(page, rect, click);
   if (tool === 'certsign') {
     setTool('select');
     const r = click ? { x: point.x, y: point.y - 60, width: 200, height: 60 } : rect;
@@ -1432,7 +1439,21 @@ async function print() {
 }
 
 // ---------- Ribbon ----------
+phase3 = initPhase3({
+  state,
+  viewer,
+  eventBus,
+  container,
+  runOp,
+  currentBytes,
+  setTool: (t) => setTool(t),
+  aiDocument: () => aiDocument(),
+  baseName: () => baseName(),
+  gotoRect: (p, r) => gotoRect(p, r),
+});
+
 const commands = {
+  ...phase3.commands,
   open: () => openFile(),
   save: () => save(),
   saveas: () => save(true),
@@ -1547,6 +1568,7 @@ window.addEventListener(
       }
     }
     if (k === 'escape') {
+      if (e.target.closest('.tedit')) return; // Esc schließt nur den Texteditor
       if (!$('#backstage').hidden) return closeBackstage();
       if (state.tool !== 'select') setTool('select');
     }
@@ -1654,7 +1676,12 @@ async function init() {
   applyTheme();
   renderWelcomeRecent();
   updateCommands();
+  state.test = !!info.test;
   if (info.file) await openFile(info.file);
+  else if (info.doc) {
+    await loadPdf(new Uint8Array(info.doc.bytes), { name: info.doc.name, path: null });
+    setDirty(true);
+  }
   window.__echoReady = true;
   if (info.updateCheck && state.settings.updateCheck !== false) setTimeout(() => checkUpdates(false), info.test ? 200 : 4000);
 }
@@ -1668,6 +1695,6 @@ function renderWelcomeRecent() {
 }
 
 // Für automatische Tests
-window.__echo = { state, viewer, eventBus, commands, loadPdf, runOp, currentBytes, setTool, regionDone, showSide, certSign, checkUpdates };
+window.__echo = { state, viewer, eventBus, commands, loadPdf, runOp, currentBytes, setTool, regionDone, showSide, certSign, checkUpdates, phase3 };
 
 init();

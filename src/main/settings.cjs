@@ -17,6 +17,7 @@ const DEFAULTS = {
   signLocation: '',
   updateCheck: true,
   skippedVersion: '',
+  formProfileEnc: '', // „Meine Angaben“ für die KI-Formularhilfe, verschlüsselt wie der API-Schlüssel
 };
 
 class Settings {
@@ -41,8 +42,8 @@ class Settings {
 
   /** Öffentliche Sicht (ohne Schlüssel). */
   publicView() {
-    const { apiKeyEnc, ...rest } = this.data;
-    return { ...rest, hasApiKey: !!apiKeyEnc };
+    const { apiKeyEnc, formProfileEnc, ...rest } = this.data;
+    return { ...rest, hasApiKey: !!apiKeyEnc, hasFormProfile: !!formProfileEnc };
   }
 
   update(patch) {
@@ -72,6 +73,26 @@ class Settings {
       this.data.apiKeyEnc = this.safe.encryptString(k).toString('base64');
     }
     this.save();
+  }
+
+  /** Persönliche Angaben für die Formular-Ausfüllhilfe (verschlüsselt, leer = löschen). */
+  setFormProfile(text) {
+    const t = String(text || '').trim();
+    if (!t) this.data.formProfileEnc = '';
+    else {
+      if (!this.safe.isEncryptionAvailable()) throw new Error('Sichere Ablage ist auf diesem System nicht verfügbar');
+      this.data.formProfileEnc = this.safe.encryptString(t).toString('base64');
+    }
+    this.save();
+  }
+
+  getFormProfile() {
+    if (!this.data.formProfileEnc) return '';
+    try {
+      return this.safe.decryptString(Buffer.from(this.data.formProfileEnc, 'base64'));
+    } catch {
+      return '';
+    }
   }
 
   getApiKey() {

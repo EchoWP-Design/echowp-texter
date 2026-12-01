@@ -402,3 +402,155 @@ test('Tabs: zweites PDF als Tab, umsortieren, lösen, zurückziehen, schließen'
     await app.close().catch(() => {});
   }
 });
+
+test('Phase 3: Text im Absatz bearbeiten, Formularfeld anlegen, Vergleichen, Export Word/Bild, KI-Vorschläge', { timeout: 180000 }, async () => {
+  const ops = require('../src/main/engine/ops.cjs');
+  const forms = require('../src/main/engine/forms.cjs');
+  const ex = require('../src/main/engine/export.cjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'echowp-p3-'));
+  const pd = await PDFDocument.create();
+  const f = await pd.embedFont(StandardFonts.Helvetica);
+  const fb = await pd.embedFont(StandardFonts.HelveticaBold);
+  const p = pd.addPage([595, 842]);
+  p.drawText('Mietvertrag', { x: 60, y: 770, size: 24, font: fb });
+  ['Die monatliche Miete beträgt 800 Euro und ist jeweils bis zum', 'dritten Werktag eines Monats auf das Konto des Vermieters zu', 'überweisen.'].forEach((l, i) =>
+    p.drawText(l, { x: 60, y: 720 - i * 16, size: 12, font: f }),
+  );
+  p.drawText('Name des Mieters:', { x: 60, y: 600, size: 12, font: f });
+  const file = path.join(tmp, 'Mietvertrag.pdf');
+  const original = await pd.save();
+  fs.writeFileSync(file, original);
+
+  const s = await launch({ ECHOWP_OPEN: file });
+  const { win, app } = s;
+  const textNow = () => win.evaluate(async () => (await window.echo.op('extractText', [window.__echo.state.bytes])).result[0]);
+  try {
+    await win.waitForSelector('.page[data-page-number="1"] canvas', { timeout: 30000 });
+    await app.evaluate(({ shell }) => {
+      shell.showItemInFolder = () => {};
+      shell.openPath = async () => '';
+    });
+
+    // 1. Text im Absatz bearbeiten
+    await win.click('.tab[data-tab="bearbeiten"]');
+    await win.click('#ribbon .rpanel:not([hidden]) [data-cmd="edittext"]');
+    await win.waitForSelector('.tblock', { timeout: 15000 });
+    assert.equal(await win.locator('.page[data-page-number="1"] .tblock').count(), 3);
+    await win.locator('.page[data-page-number="1"] .tblock').nth(1).dispatchEvent('pointerdown');
+    await win.waitForSelector('.tedit textarea');
+    assert.match(await win.inputValue('.tedit textarea'), /^Die monatliche Miete beträgt 800 Euro .* Vermieters zu überweisen\.$/);
+    await win.fill('.tedit textarea', 'Die monatliche Miete beträgt 850 Euro und ist jeweils bis zum dritten Werktag eines Monats auf das Konto des Vermieters zu überweisen. Nebenkosten werden jährlich abgerechnet.');
+    await shot(win, '20-text-bearbeiten');
+    await win.press('.tedit textarea', 'Control+Enter');
+    await win.waitForFunction(() => /Text geändert/.test(document.querySelector('#statusMsg').textContent), null, { timeout: 20000 });
+    const t1 = (await textNow()).replace(/\s+/g, ' ');
+    assert.match(t1, /850 Euro/);
+    assert.match(t1, /Nebenkosten werden jährlich abgerechnet/);
+    assert.doesNotMatch(t1, /800 Euro/);
+    assert.equal(await win.evaluate(() => window.__echo.state.tool), 'edittext', 'Werkzeug bleibt aktiv');
+    await win.waitForSelector('.tblock', { timeout: 15000 });
+    await win.keyboard.press('Escape');
+    assert.equal(await win.locator('.tblock').count(), 0);
+
+    // 2. Formularfeld anlegen (Bereich aufziehen)
+    await win.click('#ribbon .rpanel:not([hidden]) [data-cmd="formfield"]');
+    await win.evaluate(() => (document.querySelector('#viewerContainer').scrollTop = 0));
+    await win.waitForTimeout(200);
+    await win.evaluate(() => {
+      const pv = window.__echo.viewer.getPageView(0);
+      const [x0, y0] = pv.viewport.convertToViewportPoint(170, 615);
+      const [x1, y1] = pv.viewport.convertToViewportPoint(400, 593);
+      window.__band = { x0, y0, x1, y1 };
+    });
+    const box = await win.locator('.page[data-page-number="1"]').boundingBox();
+    const band = await win.evaluate(() => window.__band);
+    await win.mouse.move(box.x + band.x0, box.y + band.y0);
+    await win.mouse.down();
+    await win.mouse.move(box.x + band.x1, box.y + band.y1, { steps: 5 });
+    await win.mouse.up();
+    await win.waitForSelector('dialog #f_type');
+    await win.fill('#f_name', 'Mieter');
+    await shot(win, '21-feld-anlegen');
+    await win.click('dialog [data-act="ok"]');
+    await win.waitForFunction(() => /Formularfeld angelegt/.test(document.querySelector('#statusMsg').textContent), null, { timeout: 20000 });
+    await win.waitForSelector('.page[data-page-number="1"] .annotationLayer input', { timeout: 15000 });
+    await win.keyboard.press('Escape');
+    await win.fill('.page[data-page-number="1"] .annotationLayer input', 'Jana Muster');
+    const bytes1 = Buffer.from(await win.evaluate(async () => [...(await window.__echo.currentBytes())]));
+    const fl = await forms.listFormFields(bytes1);
+    assert.equal(fl.length, 1);
+    assert.equal(fl[0].name, 'Mieter');
+    assert.equal(fl[0].value, 'Jana Muster');
+    assert.match(fl[0].label, /Name des Mieters/);
+
+    // Felder verwalten
+    await win.click('#ribbon .rpanel:not([hidden]) [data-cmd="fieldlist"]');
+    await win.waitForSelector('dialog .ftable');
+    assert.match(await win.locator('dialog .ftable').textContent(), /Mieter.*Textfeld/s);
+    await shot(win, '22-felder-verwalten');
+    await win.click('dialog [data-act="close"]');
+
+    // 3. KI-Vorschläge prüfen (Dialog; die Claude-Anfrage selbst ist im Kerntest geprüft)
+    const reviewed = win.evaluate(() =>
+      window.__echo.phase3._test.reviewValues(
+        [
+          { name: 'Mieter', type: 'text', page: 0, label: 'Name des Mieters:', options: [] },
+          { name: 'Haustiere', type: 'checkbox', page: 0, label: 'Haustiere erlaubt', options: [] },
+        ],
+        { values: [{ feld: 'Mieter', wert: 'Jana Muster', hinweis: 'aus deinen Angaben' }, { feld: 'Haustiere', wert: 'nein', hinweis: 'nicht erwähnt' }], fragen: ['Geburtsdatum des Mieters'] },
+      ),
+    );
+    await win.waitForSelector('dialog .ftable');
+    await shot(win, '23-ki-formular');
+    await win.locator('dialog [data-use="1"]').uncheck();
+    await win.click('dialog button[type="submit"]');
+    assert.deepEqual(await reviewed, { Mieter: 'Jana Muster' });
+
+    // 4. Export nach Word und als Bilder
+    const docxFile = path.join(tmp, 'Mietvertrag.docx');
+    const imgDir = path.join(tmp, 'bilder');
+    fs.mkdirSync(imgDir);
+    await app.evaluate(({ dialog }, { docxFile, imgDir }) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: docxFile });
+      dialog.showOpenDialog = async (_w, o) => ({ canceled: false, filePaths: [imgDir] });
+    }, { docxFile, imgDir });
+    await win.click('#ribbon .rpanel:not([hidden]) [data-cmd="exportword"]');
+    await win.waitForFunction(() => /Gespeichert: Mietvertrag\.docx/.test(document.querySelector('#toasts')?.textContent || ''), null, { timeout: 20000 });
+    const xml = ex.unzip(fs.readFileSync(docxFile))['word/document.xml'].toString();
+    assert.match(xml, /Mietvertrag/);
+    assert.match(xml, /Nebenkosten werden jährlich abgerechnet/);
+    await win.click('#ribbon .rpanel:not([hidden]) [data-cmd="exportimages"]');
+    await win.fill('#f_range', '1');
+    await win.selectOption('#f_dpi', '72');
+    await win.click('dialog [data-act="ok"]');
+    await win.waitForFunction(() => /1 Bild gespeichert/.test(document.querySelector('#toasts')?.textContent || ''), null, { timeout: 20000 });
+    const png = fs.readFileSync(path.join(imgDir, 'Mietvertrag_Seite-001.png'));
+    assert.equal(png.readUInt32BE(16), 595);
+
+    // 5. Vergleichen mit der Originalfassung → Ergebnis im neuen Tab
+    await app.evaluate(({ dialog }, f) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
+    }, file);
+    await win.click('#ribbon .rpanel:not([hidden]) [data-cmd="compare"]');
+    await win.waitForSelector('dialog #f_order');
+    await win.click('dialog [data-act="ok"]');
+    await win.waitForFunction(() => /Änderung(en)? gefunden/.test(document.querySelector('#toasts')?.textContent || ''), null, { timeout: 30000 });
+    const tabsNow = () => app.evaluate(() => [...global.__echoTabs.tabs.values()].map((t) => t.title));
+    for (let i = 0; i < 100 && !(await tabsNow()).some((t) => /Vergleich/.test(t)); i++) await new Promise((r) => setTimeout(r, 200));
+    assert.ok((await tabsNow()).some((t) => /Vergleich Mietvertrag - Mietvertrag/.test(t)), JSON.stringify(await tabsNow()));
+    const cmpWin = app.windows().find((w) => w !== win && w.url().endsWith('/index.html'));
+    await cmpWin.waitForSelector('.page[data-page-number="2"] canvas', { timeout: 30000 });
+    const report = await cmpWin.evaluate(async () => (await window.echo.op('extractText', [window.__echo.state.bytes])).result);
+    assert.match(report[0], /„800“ → „850“/);
+    assert.match(report[0], /Nebenkosten/);
+    assert.doesNotMatch(report[0], /Mieters/, 'unveränderter Text gilt nicht als geändert');
+    await cmpWin.evaluate(() => (window.__echo.viewer.currentPageNumber = 2));
+    await cmpWin.waitForTimeout(500);
+    await shot(cmpWin, '24-vergleich');
+
+    const bad = s.errors.filter((e) => !/Autofill|DevTools|Electron Security Warning/.test(e));
+    assert.deepEqual(bad, []);
+  } finally {
+    await app.close().catch(() => {});
+  }
+});

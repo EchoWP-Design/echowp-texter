@@ -67,7 +67,10 @@ Den Text für `ANDROID_KEYSTORE_B64` erzeugt in PowerShell (Pfad anpassen, Ergeb
 |---|---|
 | Anzeigen | Schnelle Anzeige, Seitenleiste mit Vorschaubildern, Zoom (Strg+Mausrad), Einzel-/Doppelseite, Suche mit Treffern, Hell/Dunkel, Drucken, **Tabs** wie bei Adobe (weitere PDFs öffnen als Tab, Tab per Ziehen aus der Leiste in ein eigenes Fenster lösen und wieder zurückziehen) |
 | Kommentieren | Textmarker, Freihand, Textfeld, Bild-Stempel, Farben, Kommentare einbrennen |
-| Bearbeiten | Text fest einfügen, Text ersetzen (alter Text wird entfernt), Bild einfügen, Formulare ausfüllen, Text exportieren |
+| Bearbeiten | **Vorhandenen Text direkt im Absatz bearbeiten** (Absatz anklicken, tippen, Text bricht neu um; Größe, Farbe, fett/kursiv), Text fest einfügen, Bereich ersetzen, Bild einfügen |
+| Formulare | Ausfüllen, **Felder anlegen** (Textfeld ein-/mehrzeilig, Kontrollkästchen, Auswahlliste, Optionsfelder als Gruppe, Pflichtfeld), Felder verwalten (ansteuern, löschen), **mit KI ausfüllen** (Claude schlägt Werte aus deinen Angaben vor, du prüfst vor dem Eintragen; Angaben auf Wunsch verschlüsselt gemerkt) |
+| Export | **Word (.docx)** mit Absätzen, Schriftgröße, fett/kursiv, Farben und Bildern · **Bilder** (PNG/JPEG, 72–300 dpi, Seitenauswahl) · Text |
+| Vergleichen | Zwei Fassungen vergleichen: Übersicht aller Änderungen und alte/neue Seite nebeneinander, Entferntes rot, Neues grün (öffnet als neuer Tab) |
 | Seiten | Drehen, löschen, leere Seite, aus anderer PDF einfügen, per Ziehen umsortieren, extrahieren, teilen, zusammenführen, Bilder → PDF |
 | Schützen | **Echtes Schwärzen** (Text, Bilder und Grafik werden aus der Datei entfernt, nicht nur überdeckt): Bereich, markierter Text oder „Suchen & schwärzen“. Passwortschutz (AES) mit Rechten, Schutz entfernen, Metadaten |
 | Unterschreiben | Unterschrift zeichnen (Maus/Stift/Touch), merken und auf der Seite platzieren |
@@ -86,7 +89,7 @@ Strg+Z/Y rückgängig/wiederholen · Strg +/−/0 Zoom · F11 Vollbild · Strg+T
 |---|---|
 | ✓ 2 | Digitale Signatur mit Zertifikat (PAdES), OCR für Scans (Deutsch/Englisch, offline), Kommentarliste, Lesezeichen, Update-Hinweis |
 | ✓ 2b | Android-App (Anzeige, Suche, Inhaltsverzeichnis, Teilen, KI) |
-| 3 | Vorhandenen Text direkt im Absatz bearbeiten, Formularfelder anlegen, Vergleichen zweier PDFs, Export nach Word/Bild, KI-Formular-Ausfüllhilfe |
+| ✓ 3 | Vorhandenen Text direkt im Absatz bearbeiten, Formularfelder anlegen, Vergleichen zweier PDFs, Export nach Word/Bild, KI-Formular-Ausfüllhilfe |
 | 4 | Selbst-Update (automatisch installieren), eigene Code-Signatur |
 
 ## Technik (für Entwickler)

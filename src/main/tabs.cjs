@@ -238,6 +238,20 @@ class TabManager {
     return tab;
   }
 
+  /** Neues Dokument aus Bytes (z. B. Vergleichsergebnis) als Tab öffnen, ohne Datei. */
+  openBytes(bytes, name, host = this.lastHost) {
+    const tab = this.createTab(null);
+    tab.pendingDoc = { bytes: Buffer.from(bytes), name };
+    if (!host || host.win.isDestroyed()) {
+      const h = new Host(this);
+      h.add(tab);
+      return tab;
+    }
+    host.add(tab);
+    focusWin(host.win);
+    return tab;
+  }
+
   tabOf(wc) {
     return this.tabs.get(wc.id) || null;
   }

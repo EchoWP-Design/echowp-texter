@@ -129,6 +129,49 @@ class Ai {
     }
   }
 
+  /**
+   * KI-Formular-Ausfüllhilfe: Claude schlägt Werte für die Formularfelder vor.
+   * req: { id, doc, fields: [{ name, type, label, options, value, page }], info }
+   * Ergebnis: { ok, values: [{ feld, wert, hinweis }], fragen: [Text] }
+   */
+  async formFill(req) {
+    let client;
+    try {
+      client = this.client();
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+    const fields = (req.fields || []).slice(0, 400);
+    if (!fields.length) return { ok: false, error: 'Das Dokument hat keine ausfüllbaren Formularfelder.' };
+    const { model, effort } = this.getOptions();
+    const prompt = formFillPrompt(fields, req.info);
+    const controller = new AbortController();
+    if (req.id) this.running.set(req.id, controller);
+    try {
+      const stream = client.beta.messages.stream(
+        {
+          model,
+          max_tokens: 32000,
+          system: SYSTEM,
+          output_config: { effort, format: { type: 'json_schema', schema: FORM_SCHEMA } },
+          betas: ['server-side-fallback-2026-07-01'],
+          fallbacks: 'default',
+          messages: [{ role: 'user', content: [documentBlock(req.doc || {}), { type: 'text', text: prompt }] }],
+        },
+        { signal: controller.signal },
+      );
+      const msg = await stream.finalMessage();
+      if (msg.stop_reason === 'refusal') return { ok: false, error: 'Claude hat diese Anfrage abgelehnt.' };
+      if (msg.stop_reason === 'max_tokens') return { ok: false, error: 'Die Antwort war zu lang. Bitte weniger Felder auf einmal ausfüllen.' };
+      const text = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+      return { ok: true, ...parseFormFill(text, fields) };
+    } catch (e) {
+      return { ok: false, error: describeError(e) };
+    } finally {
+      if (req.id) this.running.delete(req.id);
+    }
+  }
+
   cancel(id) {
     this.running.get(id)?.abort();
   }
@@ -145,6 +188,85 @@ class Ai {
   }
 }
 
+const FORM_SCHEMA = {
+  type: 'object',
+  properties: {
+    werte: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          feld: { type: 'string', description: 'Feldname genau wie angegeben' },
+          wert: { type: 'string', description: 'Vorgeschlagener Wert; Kontrollkästchen: "ja" oder "nein"; Auswahl: genau eine der Optionen' },
+          hinweis: { type: 'string', description: 'Kurz, woher der Wert stammt oder warum er unsicher ist' },
+        },
+        required: ['feld', 'wert', 'hinweis'],
+        additionalProperties: false,
+      },
+    },
+    fragen: { type: 'array', items: { type: 'string' }, description: 'Angaben, die fehlen, um weitere Felder auszufüllen' },
+  },
+  required: ['werte', 'fragen'],
+  additionalProperties: false,
+};
+
+function formFillPrompt(fields, info) {
+  const list = fields.map((f) => ({
+    feld: f.name,
+    typ: f.typeName || f.type,
+    seite: (f.page ?? 0) + 1,
+    beschriftung: f.label || '',
+    optionen: f.options && f.options.length ? f.options : undefined,
+    aktuell: f.value === true ? 'ja' : f.value === false ? 'nein' : f.value || '',
+  }));
+  return [
+    'Hilf beim Ausfüllen dieses PDF-Formulars.',
+    'Ordne jedem Feld anhand von Beschriftung, Lage im Dokument und den Angaben der Person einen passenden Wert zu.',
+    'Regeln:',
+    '- Nutze nur die Angaben der Person und Informationen aus dem Dokument selbst. Erfinde keine persönlichen Daten.',
+    '- Felder, für die keine Angabe vorliegt, lässt du weg (nicht raten). Bereits ausgefüllte Felder nur ändern, wenn die Angaben etwas anderes sagen.',
+    '- Datumsangaben im Format TT.MM.JJJJ, Beträge mit Komma als Dezimaltrennzeichen, außer das Formular verlangt erkennbar etwas anderes.',
+    '- Kontrollkästchen: "ja" oder "nein". Auswahllisten und Optionsfelder: genau eine der angegebenen Optionen.',
+    '- Unter "fragen" nennst du kurz, welche Angaben fehlen, um weitere wichtige Felder auszufüllen.',
+    '',
+    '<felder>',
+    JSON.stringify(list, null, 1),
+    '</felder>',
+    '',
+    '<angaben_der_person>',
+    String(info || '').trim() || '(keine Angaben gemacht)',
+    '</angaben_der_person>',
+  ].join('\n');
+}
+
+/** Antwort prüfen: nur bekannte Felder, Optionen und Kontrollkästchen normalisieren. */
+function parseFormFill(text, fields) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('Die Antwort der KI war unvollständig. Bitte erneut versuchen.');
+  }
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const seen = new Set();
+  const values = [];
+  for (const v of Array.isArray(data.werte) ? data.werte : []) {
+    const f = byName.get(String(v.feld));
+    if (!f || seen.has(f.name)) continue;
+    let wert = String(v.wert ?? '').trim();
+    if (f.type === 'checkbox') wert = /^(ja|yes|true|x|1|an)$/i.test(wert) ? 'ja' : 'nein';
+    else if (f.options && f.options.length) {
+      const opt = f.options.find((o) => o.toLowerCase() === wert.toLowerCase());
+      if (!opt) continue;
+      wert = opt;
+    }
+    seen.add(f.name);
+    values.push({ feld: f.name, wert, hinweis: String(v.hinweis || '').trim() });
+  }
+  const fragen = (Array.isArray(data.fragen) ? data.fragen : []).map(String).filter(Boolean).slice(0, 10);
+  return { values, fragen };
+}
+
 function describeError(e) {
   if (e instanceof Anthropic.AuthenticationError) return 'Der API-Schlüssel ist ungültig.';
   if (e instanceof Anthropic.PermissionDeniedError) return 'Der API-Schlüssel hat keine Berechtigung für dieses Modell.';
@@ -157,4 +279,4 @@ function describeError(e) {
   return e?.message || String(e);
 }
 
-module.exports = { Ai, documentBlock, STYLES, TASKS };
+module.exports = { Ai, documentBlock, STYLES, TASKS, FORM_SCHEMA, formFillPrompt, parseFormFill };

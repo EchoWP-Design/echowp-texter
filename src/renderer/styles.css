@@ -326,3 +326,32 @@ body.dropping #viewerWrap::after { content: 'Zum Öffnen loslassen'; position: a
   .printPage { page-break-after: always; break-after: page; width: 100%; height: 100vh; display: flex; align-items: center; justify-content: center; }
   .printPage img { max-width: 100%; max-height: 100%; }
 }
+
+/* Phase 3: Text im Absatz bearbeiten */
+#viewerContainer.tool-edittext .textLayer, #viewerContainer.tool-edittext .annotationLayer { pointer-events: none; }
+.tblock { position: absolute; z-index: 42; border: 1px dashed rgba(37, 99, 235, 0.55); border-radius: 2px; cursor: text; }
+.tblock:hover { border: 1.5px solid #2563eb; background: rgba(37, 99, 235, 0.06); }
+.tedit { position: absolute; z-index: 55; display: flex; flex-direction: column; gap: 4px; }
+.tedit textarea { display: block; box-sizing: border-box; resize: none; overflow: hidden; padding: 2px 4px; margin: 0; border: 2px solid #2563eb; border-radius: 3px; background: #fff; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); outline: none; }
+.tebar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; background: var(--black, #0a0a0a); color: #f2f2f2; padding: 5px 8px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); font-size: 12px; width: max-content; max-width: 560px; }
+.tebar label { display: flex; align-items: center; gap: 3px; color: var(--yellow); }
+.tebar .tsize { width: 58px; padding: 2px 4px; }
+.tebar .tcolor { width: 30px; height: 24px; padding: 1px; }
+.tebar .tb { width: 26px; height: 24px; border-radius: 4px; border: 1px solid #555; background: transparent; color: #f2f2f2; cursor: pointer; }
+.tebar .tb.on { background: var(--yellow); color: #0a0a0a; border-color: var(--yellow); }
+.tebar .tfont { color: #aaa; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tebar .btn { padding: 3px 10px; }
+.tebar .btn.primary { background: var(--yellow); color: #0a0a0a; border-color: var(--yellow); }
+.tebar .btn:not(.primary) { background: transparent; color: #f2f2f2; border-color: #555; }
+
+/* Phase 3: Tabellen in Dialogen (Felder, KI-Vorschläge) */
+.ftable { max-height: 56vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.ftable table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ftable th { position: sticky; top: 0; background: var(--panel2, var(--panel)); text-align: left; padding: 6px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.ftable td { padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+.ftable td small { color: var(--muted); }
+.ftable td input:not([type='checkbox']), .ftable td select, .ftable td textarea { width: 100%; box-sizing: border-box; }
+.ftable .hint { display: block; margin-top: 3px; font-size: 11px; }
+.ftable .acts { white-space: nowrap; text-align: right; }
+.aiq { background: var(--panel2, var(--panel)); border-left: 3px solid var(--yellow); padding: 6px 10px; border-radius: 4px; font-size: 12.5px; }
+.aiq ul { margin: 4px 0 0; padding-left: 18px; }

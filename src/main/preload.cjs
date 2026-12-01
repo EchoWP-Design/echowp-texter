@@ -38,6 +38,15 @@ contextBridge.exposeInMainWorld('echo', {
   ocr: (bytes, o, pw) => invoke('ocr:run', bytes, o, pw),
   onOcrProgress: (fn) => ipcRenderer.on('ocr:progress', (_e, p) => fn(p)),
 
+  compare: (oldBytes, newBytes, o) => invoke('compare:run', oldBytes, newBytes, o),
+  exportImages: (bytes, o, pw) => invoke('export:images', bytes, o, pw),
+  exportDocx: (bytes, name, pw) => invoke('export:docx', bytes, name, pw),
+  openExported: (file) => invoke('export:openFile', file),
+  onExportProgress: (fn) => ipcRenderer.on('export:progress', (_e, p) => fn(p)),
+  aiFormFill: (req) => invoke('ai:formFill', req),
+  getFormProfile: () => invoke('settings:getFormProfile'),
+  setFormProfile: (t) => invoke('settings:setFormProfile', t),
+
   checkUpdate: () => invoke('updates:check'),
   openUpdate: (url) => invoke('updates:open', url),
 

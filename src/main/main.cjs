@@ -1,13 +1,17 @@
 'use strict';
 // EchoWP-Texter – Hauptprozess: Fenster, Dateien, PDF-Operationen, KI.
 
-const { app, ipcMain, dialog, shell, safeStorage, nativeTheme, Menu } = require('electron');
+const { app, ipcMain, dialog, shell, safeStorage, nativeTheme, nativeImage, Menu } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const ops = require('./engine/ops.cjs');
 const structure = require('./engine/structure.cjs');
 const sign = require('./engine/sign.cjs');
 const ocr = require('./engine/ocr.cjs');
+const textedit = require('./engine/textedit.cjs');
+const forms = require('./engine/forms.cjs');
+const compare = require('./engine/compare.cjs');
+const exporter = require('./engine/export.cjs');
 const { checkForUpdate, safeUrl } = require('./updates.cjs');
 const { Settings } = require('./settings.cjs');
 const { Ai } = require('./ai.cjs');
@@ -65,8 +69,16 @@ const OPS = [
   'merge', 'extractPages', 'split', 'redact', 'addText', 'replaceText', 'addImage', 'flatten',
   'encrypt', 'decrypt', 'extractText', 'imagesToPdf', 'parseRange', 'newDocument',
   'listAnnotations', 'deleteAnnotation', 'setAnnotationText', 'getOutline', 'setOutline', 'verifySignatures',
+  'listTextBlocks', 'editTextBlock', 'listFormFields', 'addFormField', 'removeFormField', 'fillFormFields',
 ];
-const ENGINE = { ...ops, ...structure, verifySignatures: sign.verifySignatures };
+const ENGINE = {
+  ...ops,
+  ...structure,
+  verifySignatures: sign.verifySignatures,
+  listTextBlocks: textedit.listTextBlocks,
+  editTextBlock: textedit.editTextBlock,
+  ...forms,
+};
 const CERT_FILTER = [{ name: 'Zertifikat (PFX/P12)', extensions: ['pfx', 'p12'] }];
 
 function certStatus() {
@@ -74,11 +86,23 @@ function certStatus() {
   return { path: file || '', name: file ? path.basename(file) : '', exists: !!file && fs.existsSync(file) };
 }
 
+/** Dokument, das ein neuer Tab ohne Datei zeigen soll (z. B. Vergleichsergebnis). Nur einmal abholbar. */
+function takePendingDoc(wc) {
+  const t = tabs.tabOf(wc);
+  if (!t?.pendingDoc) return null;
+  const d = t.pendingDoc;
+  t.pendingDoc = null;
+  return d;
+}
+
+const safeName = (s, fallback = 'Dokument') => String(s || '').replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim() || fallback;
+
 function registerIpc() {
   ipcMain.handle('app:info', (e) => ({
     version: app.getVersion(),
     platform: process.platform,
     file: tabs.tabOf(e.sender)?.file || null,
+    doc: takePendingDoc(e.sender),
     settings: settings.publicView(),
     darkSystem: nativeTheme.shouldUseDarkColors,
     test: isTest,
@@ -260,6 +284,71 @@ function registerIpc() {
     }
   });
 
+  // ---------- Vergleichen ----------
+  ipcMain.handle('compare:run', async (e, oldBytes, newBytes, opts = {}) => {
+    try {
+      const r = await compare.compareDocs(oldBytes, newBytes, {
+        oldName: String(opts.oldName || 'Alt'),
+        newName: String(opts.newName || 'Neu'),
+        oldPassword: opts.oldPassword || undefined,
+        newPassword: opts.newPassword || undefined,
+      });
+      const t = tabs.tabOf(e.sender);
+      tabs.openBytes(r.bytes, `Vergleich ${safeName(opts.oldName, 'Alt')} - ${safeName(opts.newName, 'Neu')}.pdf`, t?.host);
+      return { ok: true, stats: r.stats, changes: r.changes.slice(0, 50) };
+    } catch (err) {
+      return { ok: false, error: err.message, code: err.code };
+    }
+  });
+
+  // ---------- Export ----------
+  ipcMain.handle('export:images', async (e, bytes, opts = {}, password) => {
+    const r = await dialog.showOpenDialog(senderWin(e), { title: 'Zielordner für die Bilder', properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+    const dir = r.filePaths[0];
+    const jpeg = opts.format === 'jpeg';
+    const base = safeName(opts.baseName);
+    const wc = e.sender;
+    const written = [];
+    try {
+      const total = (opts.pages && opts.pages.length) || 0;
+      await ops.withPassword(password || '', () =>
+        exporter.renderPages(bytes, { pages: opts.pages, dpi: opts.dpi, png: !jpeg }, (p) => {
+          const file = path.join(dir, `${base}_Seite-${String(p.index + 1).padStart(3, '0')}.${jpeg ? 'jpg' : 'png'}`);
+          const data = jpeg
+            ? nativeImage.createFromBitmap(p.bgra, { width: p.width, height: p.height }).toJPEG(Math.max(30, Math.min(100, Number(opts.quality) || 90)))
+            : p.png;
+          fs.writeFileSync(file, data);
+          written.push(file);
+          if (!wc.isDestroyed()) wc.send('export:progress', { done: written.length, total });
+        }),
+      );
+      if (written[0]) shell.showItemInFolder(written[0]);
+      return { ok: true, count: written.length, dir };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+  ipcMain.handle('export:docx', async (e, bytes, name, password) => {
+    const r = await dialog.showSaveDialog(senderWin(e), {
+      title: 'Als Word-Dokument speichern',
+      defaultPath: `${safeName(name)}.docx`,
+      filters: [{ name: 'Word-Dokument', extensions: ['docx'] }],
+    });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    const file = /\.docx$/i.test(r.filePath) ? r.filePath : `${r.filePath}.docx`;
+    try {
+      const data = await ops.withPassword(password || '', () => exporter.toDocx(bytes, { title: safeName(name) }));
+      fs.writeFileSync(file, data);
+      return { ok: true, path: file, name: path.basename(file) };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+  ipcMain.handle('export:openFile', (_e, file) => {
+    if (file && /\.(docx|png|jpe?g)$/i.test(file) && fs.existsSync(file)) shell.openPath(file);
+  });
+
   // ---------- Updates ----------
   ipcMain.handle('updates:check', () => checkForUpdate(app.getVersion()));
   ipcMain.handle('updates:open', (_e, url) => shell.openExternal(safeUrl(url)));
@@ -287,6 +376,16 @@ function registerIpc() {
     });
   });
   ipcMain.handle('ai:cancel', (_e, id) => ai.cancel(id));
+  ipcMain.handle('ai:formFill', (_e, req) => ai.formFill(req));
+  ipcMain.handle('settings:getFormProfile', () => settings.getFormProfile());
+  ipcMain.handle('settings:setFormProfile', (_e, text) => {
+    try {
+      settings.setFormProfile(text);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
 }
 
 function themeSource(t) {
