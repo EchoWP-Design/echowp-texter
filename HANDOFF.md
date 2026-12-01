@@ -1,45 +1,43 @@
 # Übergabe
 
 ## Ziel der Sitzung
-Version 1.0.1: Tabs wie bei Adobe (lösbar per Ziehen), kleinerer Installer. Davor: Phase 2 von EchoWP-Texter (digitale Signatur, Texterkennung, Lesezeichen, Kommentarliste, Update-Hinweis), Version 1.0.0,
-kleinerer Installer, Android-App.
+Phase 3 laut README umsetzen, Version 1.1.0: Text im Absatz bearbeiten, Formularfelder anlegen, zwei PDFs vergleichen,
+Export nach Word/Bild, KI-Formular-Ausfüllhilfe.
 
 ## Erledigt
-- 1.0.1 Tabs (`src/main/tabs.cjs`): BaseWindow + eine WebContentsView je Dokument, Tableiste `src/renderer/tabs.html/.js`
-  (eigene Preload `tabs-preload.cjs`). Lösen/Verschieben bewegt die Ansicht, Dokumentzustand bleibt. Fenster schließen fragt
-  Tabs nacheinander (`app:cancelClose` bricht ab). Tests: e2e „Tabs“ (Ziehen aus der Leiste wird über TabManager simuliert).
-- 1.0.1 kleiner: `tool/after-pack.cjs` entfernt SwiftShader/Vulkan; nur relaxedsimd-Kern von tesseract, kein zlibjs, keine SDK-.mjs.
-- Phase 1 (PR #1) in `main` gemergt.
-- Digitale Signatur (`src/main/engine/sign.cjs`): PAdES Baseline B (ETSI.CAdES.detached, signing-certificate-v2), inkrementell
-  angehängt (klassische Querverweistabelle oder XRef-Stream wie im Original), sichtbarer Stempel oder unsichtbar, eigenes
-  Zertifikat (RSA 3072, .pfx AES-256), Prüfung inkl. Vertrauenskette gegen Mozilla-Stammliste. Mit poppler `pdfsig` geprüft.
-- Texterkennung (`ocr.cjs`): PDFium rendert 300 dpi Graustufen → tesseract.js (deu+eng, best_int, nur lokal) → unsichtbarer Text
-  (Rendermodus 3) pro Wort, Helvetica wenn WinAnsi reicht. Seiten mit Text (>3 Zeichen) werden übersprungen.
-- Kommentarliste + Lesezeichen (`structure.cjs`): PDFium liest/löscht/ändert Kommentare; Lesezeichen schreibt pdf-lib neu.
-- Update-Hinweis (`src/main/updates.cjs`): GitHub-API „releases/latest“, nur Hinweis + Link, kein Auto-Install.
-- Oberfläche: Seitenleiste mit Reitern (Seiten/Lesezeichen/Kommentare), Signatur-Plakette in der Statusleiste, Warnung vor
-  Änderungen an signierten Dokumenten, Scan-Hinweis beim Öffnen, Update-Leiste.
-- Installer verkleinert (Programmpaket 83 → 36 MB); `test/packaged.test.cjs` prüft das gepackte Programm in CI.
-- Android-App `mobile/` (Flutter 3.50, pdfrx): Anzeige, Suche, Inhaltsverzeichnis, Passwort, Teilen, „Öffnen mit“ (Kanal
-  `echowp/intent` in `tool/patch_android.py`), KI wie Windows (HTTP, Schlüssel im Keystore), Update-Hinweis über Release-Asset
-  `EchoWP-Texter.apk`. CI `.github/workflows/android.yml`: getrennte APKs, R8, komprimierte .so → arm64-APK 12 MB. 18 Flutter-Tests.
-- Tests: 29 Kern/Unit (inkl. `test/phase2.test.cjs`) + 2 Ende-zu-Ende; gepacktes Linux-Programm (asar) zusätzlich von Hand geprüft.
+- `src/main/engine/textedit.cjs`: liest Textobjekte (PDFium), gruppiert Zeilen → Absätze (`listTextBlocks`).
+  `editTextBlock` entfernt genau diese Objekte (geprüft über `check`) und setzt neuen Text mit Umbruch.
+  Standardschriften (Helvetica/Times/Courier, fett/kursiv), Unicode-Schrift nur wenn WinAnsi nicht reicht.
+- `forms.cjs` (pdf-lib): Felder anlegen/auflisten/löschen/ausfüllen; Beschriftung neben dem Feld über PDFium.
+- `compare.cjs`: Wörter mit Lage, Lesereihenfolge je Seite, Myers-Diff, Seitenpaare; Bericht-PDF (Übersicht +
+  alte/neue Seite nebeneinander über XObjects). Ergebnis öffnet als Tab ohne Datei (`TabManager.openBytes`, `pendingDoc`).
+- `export.cjs`: PNG-Encoder, Seiten rendern, .docx (eigener ZIP-Schreiber, Absätze, Bilder, Seitenumbruch).
+  JPEG im Hauptprozess über `nativeImage`.
+- `ai.cjs` `formFill`: strukturierte Antwort (`output_config.format` json_schema), Antwort wird gegen Feldliste geprüft.
+  „Meine Angaben“ verschlüsselt in `settings.formProfileEnc`.
+- Oberfläche `src/renderer/phase3.js` (Werkzeuge `edittext`, `formfield`; Dialoge Felder/KI-Prüfung/Vergleich/Export),
+  Menüband Bearbeiten (Text, Formulare, Export, Prüfen), Seiten → Vergleichen, KI → Formular ausfüllen.
+- Tests: `test/phase3.test.cjs` (11), e2e „Phase 3“. Alle 43 Kern- und 4 e2e-Tests grün (Linux, xvfb).
 
 ## Offen / nächster Schritt
-- Jan testet 1.0.0 unter Windows; erstes GitHub-Release `v1.0.0` anlegen (Anleitung in README), damit Update-Hinweise greifen.
-- Android-Signatur: eigener Schlüssel (PKCS12, bei Jan `E:\Nextcloud\echowp-texter-android.p12`), Secrets gesetzt, Zertifikat SHA-256 4856…f385. Nie wechseln.
-- Jan testet die APK am Handy (Öffnen mit, Teilen, KI); Kotlin-Teil ist nur im CI-Build geprüft.
-- Phase 3 laut README.
+- PR prüfen und mergen, Windows-Build im CI abwarten, Release v1.1.0 anlegen.
+- Jan testet unter Windows: Text bearbeiten an echten Briefen/Rechnungen, Word-Export in Word öffnen,
+  KI-Ausfüllhilfe mit echtem Schlüssel (live nicht geprüft, nur mit ersetztem Client).
+- Phase 4 laut README (Selbst-Update, Code-Signatur).
 
 ## Entscheidungen
-- Signieren immer als neue Datei; jede Strukturänderung an signierten Dokumenten fragt vorher nach.
-- Zertifikat-Passwort wird nie gespeichert, nur der Pfad zur .pfx (nur vom Hauptprozess setzbar).
-- OCR-Daten werden ins Benutzerprofil (`userData/tessdata`) kopiert; tesseract.js darf nie aus dem Internet laden.
+- Text bearbeiten nutzt Standardschriften statt der eingebetteten Originalschrift (Teilmengen haben oft nicht alle Zeichen).
+- Vergleich ist reiner Textvergleich (keine Bild-/Layoutunterschiede); Ergebnis ist eine neue PDF, nicht das Original.
+- KI füllt nie direkt ein: immer Prüfdialog. Fehlende Angaben werden erfragt, nicht geraten.
+- Word-Export ohne neue Abhängigkeit (keine Lizenzänderung).
 
 ## Bekannte Probleme
-- pdf-lib liest bei Objekt-Streams die inkrementelle Aktualisierung nicht immer (nur intern relevant; PDFium/poppler lesen korrekt).
-- Signaturprüfung: keine Sperrlisten (CRL/OCSP), keine Zeitstempel; Windows-Zertifikatsspeicher wird nicht genutzt.
-- Texterkennung bei schiefen oder sehr schlechten Scans ungenauer; gedrehte Seiten werden über die Seitenmatrix korrekt gelegt.
+- Text bearbeiten: gedrehter Text, Text in Form-XObjects und OCR-Text (unsichtbar) sind nicht bearbeitbar.
+  Längerer Text kann darunterliegenden Inhalt überlappen (wie bei Acrobat). Nur linksbündig.
+- Nach dem Bearbeiten steht der neue Text am Ende des Inhaltsstroms (Kopieren/KI-Text in anderer Reihenfolge).
+- Word-Export: keine Tabellen/Spalten-Erkennung; Formularfelder und Kommentare werden nicht übernommen.
+- pdf-lib-Operationen (Felder) gehen nicht bei verschlüsselten PDFs (Meldung: Schutz zuerst entfernen).
 
 ## Zustand
-Branch `claude/project-thread-txwtye`, PR #2 (Windows- und Android-Build grün).
+Branch `claude/project-thread-dlwkui`, letzter Funktions-Commit 482144a (Phase 3, Version 1.1.0).
+`git status` sauber nach diesem Commit. Letzter Build: `npm run build` lokal ok; Windows-Build über CI (workflow_dispatch).
