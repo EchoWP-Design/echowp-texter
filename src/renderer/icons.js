@@ -68,6 +68,13 @@ const P = {
   ocr: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M8 8h8M12 8v8"/>',
   comments: '<path d="M3 5h13v9H8l-4 3v-3H3z"/><path d="M18 9h3v9h-1v3l-3-3h-6v-2"/>',
   update: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/><path d="M12 8v5l3 2"/>',
+  textblock: '<rect x="3" y="4" width="18" height="16" rx="1" stroke-dasharray="3 2"/><path d="M7 9h10M7 12h10M7 15h6"/><path d="M17 14l3 3-3 3"/>',
+  formfield: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4M10 12h7"/><path d="M19 2v4M17 4h4"/>',
+  fieldlist: '<rect x="3" y="4" width="8" height="5" rx="1"/><rect x="3" y="14" width="8" height="5" rx="1"/><path d="M14 6.5h7M14 16.5h7"/>',
+  aiform: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M6 12h6"/><path d="M19 3l.8 1.7L21.5 5.5l-1.7.8L19 8l-.8-1.7-1.7-.8 1.7-.8zM19 12l.6 1.3 1.4.7-1.4.6L19 16l-.6-1.4-1.4-.6 1.4-.7z"/>',
+  compare: '<rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/><path d="M5 9h3M5 12h3M16 9h3M16 12h3"/><path d="M5 15h3" stroke="#E11D48"/><path d="M16 15h3" stroke="#16A34A"/>',
+  word: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M8.5 11l1.5 6 2-4.5 2 4.5 1.5-6"/>',
+  imageexport: '<rect x="3" y="5" width="14" height="12" rx="1"/><circle cx="8" cy="9" r="1.5"/><path d="M3 15l4-4 3 3 2-2 5 5"/><path d="M20 10v9M17 16l3 3 3-3"/>',
   props: '<path d="M6 3h8l4 4v14H6z"/><path d="M9 11h2M13 11h2M9 15h2M13 15h2"/>',
 };
 

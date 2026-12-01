@@ -42,12 +42,36 @@ export const TABS = [
     id: 'bearbeiten',
     label: 'Bearbeiten',
     groups: [
-      { label: 'Text', items: [['b', 'addtext', 'Text einfügen', 'addtext', 'Neuen Text fest in die Seite schreiben'], ['b', 'replacetext', 'Text ersetzen', 'edittext', 'Bereich entfernen und neuen Text schreiben']] },
+      {
+        label: 'Text',
+        items: [
+          ['b', 'edittext', 'Text bearbeiten', 'textblock', 'Vorhandenen Text direkt im Absatz ändern'],
+          ['s', 'addtext', 'Text einfügen', 'addtext', 'Neuen Text fest in die Seite schreiben'],
+          ['s', 'replacetext', 'Bereich ersetzen', 'edittext', 'Bereich entfernen und neuen Text schreiben'],
+        ],
+      },
       { label: 'Bilder', items: [['b', 'image', 'Bild einfügen', 'image', 'PNG oder JPEG in die Seite einfügen']] },
-      { label: 'Formulare', items: [['b', 'select', 'Ausfüllen', 'form', 'Formularfelder anklicken und ausfüllen'], ['s', 'flatten', 'Einbrennen', 'flatten']] },
+      {
+        label: 'Formulare',
+        items: [
+          ['b', 'formfield', 'Feld anlegen', 'formfield', 'Textfeld, Kontrollkästchen, Auswahlliste oder Optionsfeld aufziehen'],
+          ['b', 'aiformfill', 'Mit KI ausfüllen', 'aiform', 'Claude schlägt Werte für alle Felder vor'],
+          ['s', 'select', 'Ausfüllen', 'form', 'Formularfelder anklicken und ausfüllen'],
+          ['s', 'fieldlist', 'Felder verwalten', 'fieldlist', 'Alle Felder anzeigen, ansteuern, löschen'],
+          ['s', 'flatten', 'Einbrennen', 'flatten'],
+        ],
+      },
       { label: 'Scan', items: [['b', 'ocr', 'Text erkennen', 'ocr', 'Gescannte Seiten durchsuchbar machen (OCR, offline)']] },
       { label: 'Gliederung', items: [['b', 'bookmarks', 'Lesezeichen', 'bookmark', 'Inhaltsverzeichnis anzeigen und bearbeiten']] },
-      { label: 'Export', items: [['b', 'exporttext', 'Als Text', 'text', 'Text als .txt speichern']] },
+      {
+        label: 'Export',
+        items: [
+          ['b', 'exportword', 'Als Word', 'word', 'Als bearbeitbare Word-Datei (.docx) speichern'],
+          ['s', 'exportimages', 'Als Bild', 'imageexport', 'Seiten als PNG oder JPEG speichern'],
+          ['s', 'exporttext', 'Als Text', 'text', 'Text als .txt speichern'],
+        ],
+      },
+      { label: 'Prüfen', items: [['b', 'compare', 'Vergleichen', 'compare', 'Zwei Fassungen vergleichen: Änderungen markiert nebeneinander']] },
     ],
   },
   {
@@ -56,7 +80,7 @@ export const TABS = [
     groups: [
       { label: 'Drehen', items: [['b', 'rotl', 'Links drehen', 'rotl'], ['b', 'rotr', 'Rechts drehen', 'rotr']] },
       { label: 'Seiten', items: [['b', 'pagedel', 'Löschen', 'pagedel', 'Ausgewählte Seiten löschen'], ['b', 'pageadd', 'Leere Seite', 'pageadd', 'Leere Seite nach der aktuellen'], ['b', 'pageinsert', 'Aus Datei', 'pageinsert', 'Seiten aus anderer PDF einfügen']] },
-      { label: 'Dokumente', items: [['b', 'extract', 'Extrahieren', 'extract'], ['b', 'split', 'Teilen', 'split'], ['b', 'merge', 'Zusammen­führen', 'merge', 'Weitere PDFs anhängen'], ['b', 'images', 'Bilder → PDF', 'images']] },
+      { label: 'Dokumente', items: [['b', 'extract', 'Extrahieren', 'extract'], ['b', 'split', 'Teilen', 'split'], ['b', 'merge', 'Zusammen­führen', 'merge', 'Weitere PDFs anhängen'], ['b', 'images', 'Bilder → PDF', 'images'], ['b', 'compare', 'Vergleichen', 'compare', 'Zwei Fassungen vergleichen']] },
     ],
   },
   {
@@ -91,6 +115,7 @@ export const TABS = [
     label: 'KI',
     groups: [
       { label: 'Dokument verstehen', items: [['b', 'aisummary', 'Zusammen­fassen', 'summary'], ['b', 'aikeypoints', 'Fristen & Beträge', 'props'], ['b', 'aisimplify', 'Einfach erklärt', 'info'], ['b', 'aipanel', 'Fragen stellen', 'chat']] },
+      { label: 'Formulare', items: [['b', 'aiformfill', 'Formular ausfüllen', 'aiform', 'Claude schlägt Werte für alle Felder vor']] },
       { label: 'Markierten Text', items: [['b', 'rewrite', 'Umformulieren', 'rewrite'], ['s', 'formal', 'Formeller', 'rewrite'], ['s', 'correct', 'Korrigieren', 'edittext'], ['s', 'translate', 'Ins Englische', 'translate']] },
       { label: 'Einrichtung', items: [['b', 'apikey', 'API-Schlüssel', 'key', 'Eigenen Claude-API-Schlüssel hinterlegen']] },
     ],
@@ -107,7 +132,7 @@ export const TABS = [
   },
 ];
 
-const TOGGLES = new Set(['select', 'hand', 'highlight', 'ink', 'freetext', 'stamp', 'redact', 'replacetext', 'addtext', 'image', 'signature', 'certsign']);
+const TOGGLES = new Set(['edittext', 'formfield', 'select', 'hand', 'highlight', 'ink', 'freetext', 'stamp', 'redact', 'replacetext', 'addtext', 'image', 'signature', 'certsign']);
 let buttons = [];
 
 export function buildRibbon(tabsEl, ribbonEl, qatEl, commands) {
