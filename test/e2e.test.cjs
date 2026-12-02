@@ -262,6 +262,12 @@ test('Signieren, Texterkennung, Lesezeichen, Kommentare, Update-Hinweis', { time
     const started = path.join(updDir, 'EchoWP-Texter-Setup.exe.start');
     assert.equal(fs.readFileSync(started, 'utf8'), '/S --updated --force-run');
     assert.deepEqual(fs.readFileSync(path.join(updDir, 'EchoWP-Texter-Setup.exe')), setupBytes);
+    // Echt würde das Programm jetzt neu starten; für die weiteren Schritte das Laufband wieder entfernen,
+    // damit die Seite an derselben Stelle steht wie ohne Update (kleines Fenster auf dem Windows-Runner)
+    await win.evaluate(() => {
+      document.querySelector('#updateTicker').hidden = true;
+      document.body.classList.remove('has-ticker');
+    });
 
     // Kommentarliste
     await win.click('.stab[data-side="comments"]');
