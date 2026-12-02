@@ -1,11 +1,11 @@
 # Übergabe
 
 ## Ziel der Sitzung
-Versionsnummer gut sichtbar machen und den Update-Ablauf von EchoWP-Mail übernehmen (Version 1.2.0,
+Versionsnummer gut sichtbar machen und den Update-Ablauf von EchoWP-Mail übernehmen (Version 1.2.1,
 Windows und Android).
 
 ## Erledigt
-- Windows: Versionsschild `v1.2.0` oben neben dem Logo (`#verChip`) und rechts in der Statusleiste (`#statusVer`),
+- Windows: Versionsschild `v1.2.1` oben neben dem Logo (`#verChip`) und rechts in der Statusleiste (`#statusVer`),
   beides öffnet „Info“ (zeigt Version groß und ggf. verfügbares Update).
 - `src/main/updates.cjs`: Release auswerten (Tag `v1.2.3` oder `v1.2.3-build-N`), Setup `EchoWP-Texter-Setup.exe`,
   Download mit Fortschritt, Größe + SHA-256 (GitHub-`digest`, sonst `<setup>.sha256`/`SHA256SUMS.txt`; ohne Prüfsumme
@@ -26,9 +26,10 @@ Windows und Android).
   Flutter: 22 Tests grün, `flutter analyze` ohne Befund (lokal Flutter 3.50.1).
 
 ## Offen / nächster Schritt
-- PR mergen, Release `v1.2.0` anlegen. Erst ab 1.2.0 installiert die App Updates selbst; das Update von 1.1.0/1.0.1
-  auf 1.2.0 läuft noch über den alten Hinweis (Browser-Download).
-- Jan testet unter Windows mit dem ersten Release nach 1.2.0 (z. B. 1.2.1) das stille Installieren + Neustart.
+- Release `v1.2.0` wurde vor dem Merge angelegt und ist aus dem alten Stand (bc6ef7c) gebaut – ohne Versionsschild
+  und Laufband. Deshalb Version 1.2.1: PR mergen, dann Release `v1.2.1` anlegen. Das Update 1.2.0 → 1.2.1 läuft noch
+  über den alten Hinweis (Browser-Download), ab 1.2.1 installiert die App selbst.
+- Jan testet unter Windows mit dem ersten Release nach 1.2.1 (z. B. 1.2.2) das stille Installieren + Neustart.
 - Phase 4: eigene Code-Signatur.
 
 ## Entscheidungen
@@ -41,4 +42,4 @@ Windows und Android).
 - Mehrere Fenster: bricht man das Schließen in einem ab, sind die anderen schon zu.
 
 ## Zustand
-Branch `claude/project-thread-w9sjeo`, Version 1.2.0. Kern-Tests und e2e lokal (Linux, xvfb) grün.
+Branch `claude/project-thread-w9sjeo`, Version 1.2.1. Kern-Tests und e2e lokal (Linux, xvfb) grün.

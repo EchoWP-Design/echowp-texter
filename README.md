@@ -5,7 +5,7 @@
 PDF-Programm für Windows und Android im EchoWP-Design: lesen, kommentieren, bearbeiten, schwärzen, unterschreiben –
 mit Menüband wie in Office und KI-Hilfe über Claude. Privat für Jan und Familie.
 
-**Aktuelle Version: 1.2.0**
+**Aktuelle Version: 1.2.1**
 
 ## Installieren (Windows 10/11)
 
@@ -23,18 +23,18 @@ Windows erlaubt das nur über die Einstellungen:
 
 ### Neue Version veröffentlichen (damit das Update-Laufband erscheint)
 
-Auf GitHub **Releases → Draft a new release** → bei „Choose a tag“ `v1.2.0` eintippen (immer `v` + Versionsnummer) →
-Titel z. B. „EchoWP-Texter 1.2.0“ → in die Beschreibung, was neu ist → **Publish release**. Nach ca. 5 Minuten hängt
+Auf GitHub **Releases → Draft a new release** → bei „Choose a tag“ `v1.2.1` eintippen (immer `v` + Versionsnummer) →
+Titel z. B. „EchoWP-Texter 1.2.1“ → in die Beschreibung, was neu ist → **Publish release**. Nach ca. 5 Minuten hängt
 GitHub Actions `EchoWP-Texter-Setup.exe` (mit Prüfsumme) und die Android-APKs an.
 
 ### Updates (wie bei EchoWP-Mail)
 
-Die Versionsnummer steht gut sichtbar oben neben dem Logo (z. B. **v1.2.0**) und rechts unten in der Statusleiste;
+Die Versionsnummer steht gut sichtbar oben neben dem Logo (z. B. **v1.2.1**) und rechts unten in der Statusleiste;
 anklicken öffnet die Info. Das Programm fragt beim Start und danach einmal täglich GitHub nach einer neuen Version.
 Gibt es eine, läuft oben ein **gelbes Laufband**. Anklicken lädt das Setup **im Programm** (mit Fortschritt und
 SHA-256-Prüfung), schließt alle Fenster (fragt bei ungespeicherten Änderungen nach), installiert still und startet
 EchoWP-Texter neu. **✕** blendet den Hinweis bis zur nächsten Version aus; **Datei → Nach Updates suchen** zeigt ihn
-wieder. Das klappt ab Version 1.2.0 – ältere Versionen öffnen für dieses eine Update noch den Browser-Download.
+wieder. Das klappt ab Version 1.2.1 – ältere Versionen (auch das Release 1.2.0, das noch ohne diese Änderungen gebaut wurde) öffnen für dieses eine Update noch den Browser-Download.
 
 ### Digital signieren
 
@@ -100,7 +100,7 @@ Strg+Z/Y rückgängig/wiederholen · Strg +/−/0 Zoom · F11 Vollbild · Strg+T
 | ✓ 2 | Digitale Signatur mit Zertifikat (PAdES), OCR für Scans (Deutsch/Englisch, offline), Kommentarliste, Lesezeichen, Update-Hinweis |
 | ✓ 2b | Android-App (Anzeige, Suche, Inhaltsverzeichnis, Teilen, KI) |
 | ✓ 3 | Vorhandenen Text direkt im Absatz bearbeiten, Formularfelder anlegen, Vergleichen zweier PDFs, Export nach Word/Bild, KI-Formular-Ausfüllhilfe |
-| ✓ 4a | Selbst-Update in der App (1.2.0), Versionsnummer gut sichtbar |
+| ✓ 4a | Selbst-Update in der App (1.2.1), Versionsnummer gut sichtbar |
 | 4 | Eigene Code-Signatur |
 
 ## Technik (für Entwickler)
