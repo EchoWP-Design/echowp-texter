@@ -77,4 +77,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp release/EchoWP-Texter-Setup-*.exe release/EchoWP-Texter-Setup.exe
-          gh release upload "$GITHUB_REF_NAME" release/EchoWP-Texter-Setup.exe --clobber
+          # Prüfsumme: die App lädt Updates nur, wenn sie zur Datei passt (zusätzlich zu GitHubs „digest“)
+          (cd release && sha256sum EchoWP-Texter-Setup.exe > EchoWP-Texter-Setup.exe.sha256)
+          gh release upload "$GITHUB_REF_NAME" release/EchoWP-Texter-Setup.exe release/EchoWP-Texter-Setup.exe.sha256 --clobber

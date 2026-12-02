@@ -5,7 +5,7 @@
 PDF-Programm für Windows und Android im EchoWP-Design: lesen, kommentieren, bearbeiten, schwärzen, unterschreiben –
 mit Menüband wie in Office und KI-Hilfe über Claude. Privat für Jan und Familie.
 
-**Aktuelle Version: 1.0.1**
+**Aktuelle Version: 1.2.1**
 
 ## Installieren (Windows 10/11)
 
@@ -21,12 +21,20 @@ Windows erlaubt das nur über die Einstellungen:
 **Einstellungen → Apps → Standard-Apps** → oben `.pdf` eintippen → aktuelles Programm anklicken → **EchoWP-Texter** →
 **Als Standard festlegen**. Im Programm führt **Ansicht → Als Standard** direkt dorthin.
 
-### Neue Version veröffentlichen (damit der Update-Hinweis erscheint)
+### Neue Version veröffentlichen (damit das Update-Laufband erscheint)
 
-Auf GitHub **Releases → Draft a new release** → bei „Choose a tag“ `v1.0.0` eintippen (immer `v` + Versionsnummer) →
-Titel z. B. „EchoWP-Texter 1.0.0“ → in die Beschreibung, was neu ist → **Publish release**. Nach ca. 5 Minuten hängt
-GitHub Actions `EchoWP-Texter-Setup.exe` an. Alle installierten Programme mit älterer Version zeigen dann beim
-Start den Hinweis „Neue Version verfügbar“. Dasselbe Release bekommt auch die Android-APKs angehängt.
+Auf GitHub **Releases → Draft a new release** → bei „Choose a tag“ `v1.2.1` eintippen (immer `v` + Versionsnummer) →
+Titel z. B. „EchoWP-Texter 1.2.1“ → in die Beschreibung, was neu ist → **Publish release**. Nach ca. 5 Minuten hängt
+GitHub Actions `EchoWP-Texter-Setup.exe` (mit Prüfsumme) und die Android-APKs an.
+
+### Updates (wie bei EchoWP-Mail)
+
+Die Versionsnummer steht gut sichtbar oben neben dem Logo (z. B. **v1.2.1**) und rechts unten in der Statusleiste;
+anklicken öffnet die Info. Das Programm fragt beim Start und danach einmal täglich GitHub nach einer neuen Version.
+Gibt es eine, läuft oben ein **gelbes Laufband**. Anklicken lädt das Setup **im Programm** (mit Fortschritt und
+SHA-256-Prüfung), schließt alle Fenster (fragt bei ungespeicherten Änderungen nach), installiert still und startet
+EchoWP-Texter neu. **✕** blendet den Hinweis bis zur nächsten Version aus; **Datei → Nach Updates suchen** zeigt ihn
+wieder. Das klappt ab Version 1.2.1 – ältere Versionen (auch das Release 1.2.0, das noch ohne diese Änderungen gebaut wurde) öffnen für dieses eine Update noch den Browser-Download.
 
 ### Digital signieren
 
@@ -52,7 +60,9 @@ nach GitHub geschrieben. Für die KI wird das geöffnete PDF an die Claude API g
 
 Kann: anzeigen und zoomen, Suche mit Treffern, Inhaltsverzeichnis, Gehe zu Seite, Links, Passwort-PDFs, Teilen,
 zuletzt geöffnete Dateien, KI-Hilfe (Zusammenfassen, Fristen & Beträge, einfach erklärt, Fragen; eigener
-API-Schlüssel unter Einstellungen, verschlüsselt im Android-Keystore), Hinweis auf neue Versionen.
+API-Schlüssel unter Einstellungen, verschlüsselt im Android-Keystore). Versionsnummer oben in der Kopfleiste;
+bei neuer Version gelbes Laufband wie bei EchoWP-Mail: Antippen lädt die passende APK im Browser (32-/64-Bit),
+danach Datei antippen → „Aktualisieren“. Einstellungen → „Nach Updates suchen“.
 Bearbeiten, Schwärzen und Signieren gibt es nur in der Windows-Version.
 
 **Updates ohne Neuinstallation** brauchen einen festen Signierschlüssel: im Repo unter **Settings → Secrets and
@@ -77,7 +87,7 @@ Den Text für `ANDROID_KEYSTORE_B64` erzeugt in PowerShell (Pfad anpassen, Ergeb
 | Digital signieren | Signatur mit Zertifikat (.pfx/.p12, PAdES), sichtbar mit Stempel oder unsichtbar; eigenes Zertifikat erstellen; Signaturen prüfen (unverändert? Aussteller vertrauenswürdig?) mit Anzeige in der Statusleiste |
 | Scans | Texterkennung (OCR) Deutsch/Englisch komplett offline: Text liegt unsichtbar über dem Bild, danach suchen, kopieren, schwärzen, KI |
 | Übersicht | Seitenleiste mit Seiten, Lesezeichen (anlegen, umbenennen, verschachteln, sortieren) und Kommentarliste (filtern, springen, bearbeiten, löschen) |
-| Updates | Hinweis beim Start, wenn auf GitHub eine neue Version veröffentlicht ist (Herunterladen, Was ist neu?, Überspringen) |
+| Updates | Versionsnummer gut sichtbar (Kopfleiste, Statusleiste). Gelbes Laufband bei neuer Version: Anklicken lädt, prüft und installiert das Update in der App, Neustart von selbst (wie EchoWP-Mail) |
 | KI (Claude) | Zusammenfassen, Fristen & Beträge als Tabelle, einfach erklärt, Fragen zum Dokument (Chat), markierten Text umformulieren / formeller / korrigieren / übersetzen |
 
 Tastatur: Strg+O öffnen · Strg+S speichern · Strg+Umschalt+S speichern unter · Strg+P drucken · Strg+F suchen ·
@@ -90,7 +100,8 @@ Strg+Z/Y rückgängig/wiederholen · Strg +/−/0 Zoom · F11 Vollbild · Strg+T
 | ✓ 2 | Digitale Signatur mit Zertifikat (PAdES), OCR für Scans (Deutsch/Englisch, offline), Kommentarliste, Lesezeichen, Update-Hinweis |
 | ✓ 2b | Android-App (Anzeige, Suche, Inhaltsverzeichnis, Teilen, KI) |
 | ✓ 3 | Vorhandenen Text direkt im Absatz bearbeiten, Formularfelder anlegen, Vergleichen zweier PDFs, Export nach Word/Bild, KI-Formular-Ausfüllhilfe |
-| 4 | Selbst-Update (automatisch installieren), eigene Code-Signatur |
+| ✓ 4a | Selbst-Update in der App (1.2.1), Versionsnummer gut sichtbar |
+| 4 | Eigene Code-Signatur |
 
 ## Technik (für Entwickler)
 

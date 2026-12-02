@@ -277,6 +277,14 @@ class TabManager {
   /** Antwort des Tabs: Schließen abgebrochen. */
   cancelClose(tab) {
     if (tab.host) tab.host.closeQueue = null;
+    this.onCloseCancelled?.();
+  }
+
+  /** Alle Fenster schließen (z. B. für ein Update); jeder Tab fragt bei ungespeicherten Änderungen nach. */
+  closeAllWindows() {
+    for (const h of [...this.hosts]) {
+      if (!h.win.isDestroyed()) h.win.close();
+    }
   }
 
   forceClose(tab) {

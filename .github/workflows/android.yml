@@ -86,6 +86,7 @@ jobs:
           flutter build apk --release --split-per-abi
           --target-platform android-arm64,android-arm
           --build-number=${{ github.run_number }}
+          --dart-define=TEXTER_BUILD=${{ github.run_number }}
           --obfuscate --split-debug-info=build/symbols
       - name: APKs prüfen (Größe, versionCode, Signatur)
         run: |

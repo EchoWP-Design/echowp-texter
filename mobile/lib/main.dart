@@ -19,36 +19,62 @@ Future<void> main() async {
   runApp(TexterApp(store: store));
 }
 
-class TexterApp extends StatelessWidget {
-  const TexterApp({super.key, required this.store, this.ai, this.checkUpdates = true});
+class TexterApp extends StatefulWidget {
+  const TexterApp({super.key, required this.store, this.ai, this.checkUpdates = true, this.updates});
   final Store store;
   final Ai? ai;
   final bool checkUpdates;
+
+  /// Austauschbar für Tests.
+  final UpdateController? updates;
+
+  @override
+  State<TexterApp> createState() => _TexterAppState();
+}
+
+class _TexterAppState extends State<TexterApp> {
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  late final UpdateController _updates = widget.updates ?? UpdateController(store: widget.store);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.checkUpdates) _updates.start();
+  }
+
+  @override
+  void dispose() {
+    if (widget.updates == null) _updates.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'EchoWP-Texter',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: _messenger,
       theme: echoTheme(Brightness.light),
       darkTheme: echoTheme(Brightness.dark),
-      home: HomeScreen(store: store, ai: ai ?? Ai(), checkUpdates: checkUpdates),
+      // Laufband bei verfügbarem Update – oben auf allen Bildschirmen (wie EchoWP-Mail)
+      builder: (context, child) =>
+          UpdateTickerFrame(controller: _updates, messenger: _messenger, child: child ?? const SizedBox.shrink()),
+      home: HomeScreen(store: widget.store, ai: widget.ai ?? Ai(), updates: _updates),
     );
   }
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.store, required this.ai, this.checkUpdates = true});
+  const HomeScreen({super.key, required this.store, required this.ai, required this.updates});
   final Store store;
   final Ai ai;
-  final bool checkUpdates;
+  final UpdateController updates;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  UpdateInfo? _update;
   bool _busy = false;
 
   @override
@@ -66,11 +92,6 @@ class _HomeScreenState extends State<HomeScreen> {
         _error('Datei konnte nicht gelesen werden: $e');
       }
     });
-    if (widget.checkUpdates && widget.store.updateCheck) {
-      checkForUpdate().then((u) {
-        if (mounted && u != null && u.version != widget.store.skippedVersion) setState(() => _update = u);
-      });
-    }
   }
 
   void _error(String msg) {
@@ -120,21 +141,30 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _openSettings() async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(store: widget.store, updates: widget.updates)));
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final recent = widget.store.recent();
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('EchoWP-Texter', style: TextStyle(fontWeight: FontWeight.w900)),
+        title: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Flexible(
+            child: Text('EchoWP-Texter', overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900)),
+          ),
+          const SizedBox(width: 8),
+          VersionChip(onTap: _openSettings),
+        ]),
         actions: [
           IconButton(
             tooltip: 'Einstellungen',
             icon: const Icon(Icons.settings_outlined),
-            onPressed: () async {
-              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SettingsScreen(store: widget.store)));
-              if (mounted) setState(() {});
-            },
+            onPressed: _openSettings,
           ),
         ],
       ),
@@ -146,21 +176,6 @@ class _HomeScreenState extends State<HomeScreen> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 96),
         children: [
-          if (_update != null)
-            MaterialBanner(
-              leading: const Icon(Icons.system_update),
-              content: Text('Version ${_update!.version} ist verfügbar (installiert: $appVersion).'),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    widget.store.skippedVersion = _update!.version;
-                    setState(() => _update = null);
-                  },
-                  child: const Text('Später'),
-                ),
-                TextButton(onPressed: () => AndroidBridge.openUrl(_update!.url), child: const Text('Herunterladen')),
-              ],
-            ),
           if (recent.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(32, 64, 32, 0),

@@ -8,8 +8,9 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div id="updateTicker" role="status" hidden></div>
   <header id="topbar">
-    <div class="brand"><span id="brandLogo"></span><span class="word">Echo</span><span class="block">Texter</span></div>
+    <div class="brand"><span id="brandLogo"></span><span class="word">Echo</span><span class="block">Texter</span><button id="verChip" class="verchip"></button></div>
     <div id="qat"></div>
     <div id="docTitle">Kein Dokument</div>
     <div class="findbox">
@@ -44,7 +45,6 @@
         <div id="wRecent"></div>
       </div>
       <div id="toolHint" hidden></div>
-      <div id="updateBar" hidden></div>
     </div>
     <aside id="aiPanel" hidden>
       <div class="sidehead"><span>KI-Hilfe (Claude)</span><button class="ib" id="aiClose" title="Schließen"></button></div>
@@ -69,6 +69,7 @@
         <option value="custom" hidden></option>
       </select>
       <button class="ib" id="zIn" title="Vergrößern"></button></div>
+    <button id="statusVer" class="statusver" title="Info und Updates"></button>
   </footer>
 
   <section id="backstage" hidden></section>

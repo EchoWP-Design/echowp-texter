@@ -47,7 +47,10 @@ contextBridge.exposeInMainWorld('echo', {
   getFormProfile: () => invoke('settings:getFormProfile'),
   setFormProfile: (t) => invoke('settings:setFormProfile', t),
 
-  checkUpdate: () => invoke('updates:check'),
+  checkUpdate: (manual) => invoke('updates:check', !!manual),
+  updateState: () => invoke('updates:state'),
+  installUpdate: () => invoke('updates:install'),
+  onUpdateState: (fn) => ipcRenderer.on('updates:state', (_e, s) => fn(s)),
   openUpdate: (url) => invoke('updates:open', url),
 
   getSettings: () => invoke('settings:get'),
