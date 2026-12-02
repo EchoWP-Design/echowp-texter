@@ -5,8 +5,11 @@ import 'store.dart';
 import 'updater.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.store});
+  const SettingsScreen({super.key, required this.store, this.updates});
   final Store store;
+
+  /// Update-Prüfung (fehlt in Tests, dann ohne Knopf „Nach Updates suchen“).
+  final UpdateController? updates;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -91,15 +94,77 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onChanged: (v) => setState(() => s.effort = v!),
         ),
         const Divider(height: 32),
+        Text('Version und Updates', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Text('EchoWP-Texter $versionLabel',
+            key: const ValueKey('settings-version'),
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
+        if (widget.updates != null) _UpdateTile(widget.updates!),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Auf neue Versionen hinweisen'),
+          title: const Text('Automatisch nach Updates suchen'),
+          subtitle: const Text('Fragt GitHub einmal am Tag nach einer neuen Version (keine persönlichen Daten)'),
           value: s.updateCheck,
-          onChanged: (v) => setState(() => s.updateCheck = v),
+          onChanged: (v) {
+            setState(() => s.updateCheck = v);
+            if (v) widget.updates?.start();
+          },
         ),
-        const SizedBox(height: 16),
-        Text('EchoWP-Texter $appVersion', style: Theme.of(context).textTheme.bodySmall),
       ]),
+    );
+  }
+}
+
+/// Stand der Update-Prüfung mit „Nach Updates suchen“ bzw. „Jetzt updaten“ (wie EchoWP-Mail).
+class _UpdateTile extends StatelessWidget {
+  const _UpdateTile(this.c);
+  final UpdateController c;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final u = c.update;
+        final String status;
+        if (c.checking) {
+          status = 'Suche nach Updates …';
+        } else if (u != null) {
+          status = 'Update verfügbar: Version ${u.version}';
+        } else if (c.checkedAt != null) {
+          status = 'Aktuell – Version $appVersion';
+        } else {
+          status = 'Installiert: Version $appVersion';
+        }
+        return ListTile(
+          key: const ValueKey('settings-update'),
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(u != null ? Icons.system_update : Icons.verified_outlined),
+          title: Text(status),
+          subtitle: c.error != null ? Text(c.error!, style: TextStyle(color: Theme.of(context).colorScheme.error)) : null,
+          trailing: c.checking
+              ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+              : u != null
+                  ? FilledButton(
+                      key: const ValueKey('update-install'),
+                      onPressed: () async {
+                        final ok = await c.install();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text(ok
+                              ? 'Download läuft im Browser – danach die Datei antippen und „Aktualisieren“ wählen.'
+                              : 'Browser ließ sich nicht öffnen – bitte die Download-Seite verwenden.'),
+                        ));
+                      },
+                      child: const Text('Jetzt updaten'),
+                    )
+                  : OutlinedButton(
+                      key: const ValueKey('update-check'),
+                      onPressed: () => c.check(manual: true),
+                      child: const Text('Nach Updates suchen'),
+                    ),
+        );
+      },
     );
   }
 }

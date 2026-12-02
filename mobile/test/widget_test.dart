@@ -7,6 +7,7 @@ import 'package:echowp_texter/ai_sheet.dart';
 import 'package:echowp_texter/main.dart';
 import 'package:echowp_texter/settings.dart';
 import 'package:echowp_texter/store.dart';
+import 'package:echowp_texter/updater.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -134,5 +135,97 @@ void main() {
     expect(find.text('1.'), findsOneWidget);
     expect(find.text('•'), findsOneWidget);
     expect(find.textContaining('---'), findsNothing);
+  });
+
+  group('Version und Updates (wie EchoWP-Mail)', () {
+    Map<String, dynamic> rel(String tag) => {
+          'tag_name': tag,
+          'body': 'Neu: Laufband',
+          'assets': [
+            for (final a in ['EchoWP-Texter.apk', 'EchoWP-Texter-alte-Geraete-32bit.apk', 'EchoWP-Texter-Setup.exe'])
+              {'name': a, 'browser_download_url': 'https://github.com/EchoWP-Design/echowp-texter/releases/download/$tag/$a'},
+          ],
+        };
+
+    testWidgets('Versionsnummer gut sichtbar in der Kopfleiste', (t) async {
+      phone(t);
+      await t.pumpWidget(TexterApp(store: store, checkUpdates: false));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('version-chip')), findsOneWidget);
+      expect(find.text('v$appVersion'), findsOneWidget);
+      expect(find.byKey(const ValueKey('update-ticker')), findsNothing);
+    });
+
+    testWidgets('Laufband: Antippen lädt die APK im Browser, ✕ blendet bis zur nächsten Version aus', (t) async {
+      phone(t);
+      final opened = <String>[];
+      final c = UpdateController(
+        store: store,
+        client: MockClient((_) async => http.Response(jsonEncode(rel('v9.9.9')), 200)),
+        opener: (u) async {
+          opened.add(u);
+          return true;
+        },
+      );
+      await t.runAsync(() => c.check());
+      await t.pumpWidget(TexterApp(store: store, checkUpdates: false, updates: c));
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const ValueKey('update-ticker')), findsOneWidget);
+      expect(find.byWidgetPredicate((w) => w is Marquee && w.text.contains('Update verfügbar: Version 9.9.9')), findsOneWidget);
+
+      await t.tap(find.byKey(const ValueKey('update-ticker-tap')));
+      await t.pump(const Duration(milliseconds: 100));
+      expect(opened.single, endsWith('/v9.9.9/EchoWP-Texter.apk'));
+      expect(find.textContaining('Download läuft im Browser'), findsOneWidget);
+
+      await t.tap(find.byKey(const ValueKey('update-ticker-close')));
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const ValueKey('update-ticker')), findsNothing);
+      expect(store.skippedVersion, '9.9.9');
+
+      // Laufband und Laufschrift sauber beenden
+      await t.pumpWidget(const SizedBox());
+      c.dispose();
+    });
+
+    testWidgets('Einstellungen: Version, „Nach Updates suchen“, Fehler verständlich', (t) async {
+      phone(t);
+      var online = false;
+      final c = UpdateController(
+        store: store,
+        client: MockClient((_) async {
+          if (!online) throw const SocketException('offline');
+          return http.Response(jsonEncode(rel('v9.9.9')), 200);
+        }),
+        opener: (_) async => true,
+      );
+      await t.pumpWidget(MaterialApp(home: SettingsScreen(store: store, updates: c)));
+      await t.pumpAndSettle();
+      expect(find.text('EchoWP-Texter $appVersion'), findsOneWidget);
+      await t.ensureVisible(find.byKey(const ValueKey('settings-update')));
+      await t.pumpAndSettle();
+      expect(find.text('Installiert: Version $appVersion'), findsOneWidget);
+
+      await t.ensureVisible(find.byKey(const ValueKey('update-check')));
+      await t.pumpAndSettle();
+      await t.runAsync(() async {
+        await t.tap(find.byKey(const ValueKey('update-check')));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await t.pumpAndSettle();
+      expect(find.textContaining('Keine Internetverbindung'), findsOneWidget);
+
+      online = true;
+      await t.ensureVisible(find.byKey(const ValueKey('update-check')));
+      await t.pumpAndSettle();
+      await t.runAsync(() async {
+        await t.tap(find.byKey(const ValueKey('update-check')));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await t.pumpAndSettle();
+      expect(find.text('Update verfügbar: Version 9.9.9'), findsOneWidget);
+      expect(find.byKey(const ValueKey('update-install')), findsOneWidget);
+      c.dispose();
+    });
   });
 }

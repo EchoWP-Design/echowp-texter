@@ -1258,46 +1258,88 @@ async function deleteComment(c) {
   if (ok) await runOp('Kommentar gelöscht', 'deleteAnnotation', [c.page, c.index]);
 }
 
-// ---------- Neue Versionen ----------
+// ---------- Neue Versionen (Ablauf wie EchoWP-Mail) ----------
+// Laufband Schwarz auf Gelb oben im Fenster. Anklicken = Update in der App laden (mit Prüfsumme)
+// und installieren; EchoWP-Texter startet danach von selbst neu. ✕ = bis zur nächsten Version ausblenden.
+let upd = { phase: 'idle', available: false };
+let tickerForced = false;
+
 async function checkUpdates(manual = false) {
-  const r = manual ? await busy('Suche nach neuer Version …', () => echo.checkUpdate()) : await echo.checkUpdate();
+  const r = manual ? await busy('Suche nach neuer Version …', () => echo.checkUpdate(true)) : await echo.checkUpdate(false);
   if (!r.ok) {
     if (manual) toast(`Prüfung nicht möglich (keine Internetverbindung?): ${r.error}`, 'error', 6000);
     return r;
   }
   state.update = r.available ? r : null;
   if (!r.available) {
-    if (manual) toast(r.none ? 'Es gibt noch keine veröffentlichte Version auf GitHub.' : `Du hast die neueste Version (${r.current}).`, 'ok', 5000);
+    if (manual) toast(r.none ? 'Es gibt noch keine veröffentlichte Version auf GitHub.' : `EchoWP-Texter ist aktuell (Version ${r.current}).`, 'ok', 5000);
     return r;
   }
-  if (!manual && state.settings.skippedVersion === r.version) return r;
-  showUpdateBar(r);
+  if (manual) tickerForced = true;
+  upd = await echo.updateState();
+  renderTicker();
   return r;
 }
 
-function showUpdateBar(r) {
-  const bar = $('#updateBar');
-  bar.innerHTML = `${icon('update', 18)}<span><b>Neue Version ${esc(r.version)}</b> ist verfügbar (du hast ${esc(r.current)}).</span>
-    <button class="btn small primary" data-u="get">Herunterladen</button>
-    ${r.notes ? '<button class="btn small" data-u="notes">Was ist neu?</button>' : ''}
-    <button class="btn small" data-u="skip">Überspringen</button>
-    <button class="ib" data-u="close" title="Später erinnern">${icon('close', 16)}</button>`;
-  bar.hidden = false;
-  const get = () => {
-    echo.openUpdate(r.download || r.url);
-    toast('Die Setup-Datei wird im Browser geladen. Danach starten – deine Einstellungen bleiben erhalten.', 'info', 8000);
-    bar.hidden = true;
-  };
-  bar.querySelector('[data-u=get]').onclick = get;
-  bar.querySelector('[data-u=notes]')?.addEventListener('click', async () => {
-    const ok = await form({ title: `Neu in Version ${r.version}`, text: `<div class="notes">${esc(r.notes)}</div>`, ok: 'Herunterladen', cancel: 'Schließen', wide: true });
-    if (ok) get();
+function setUpdateState(s) {
+  upd = s || upd;
+  renderTicker();
+}
+
+function tickerText() {
+  const v = esc(upd.version);
+  if (upd.phase === 'downloading') return `⬇ Update auf Version ${v} wird geladen … ${Math.round((upd.progress || 0) * 100)} %`;
+  if (upd.phase === 'installing') return `⬆ Version ${v} wird installiert – EchoWP-Texter startet gleich neu …`;
+  if (upd.error) return `⚠ ${esc(upd.error)}  ·  Anklicken für einen neuen Versuch`;
+  if (upd.phase === 'ready') return `⬆ Update ${v} ist geladen  ·  Anklicken zum Installieren (EchoWP-Texter startet danach neu)`;
+  const how = upd.inApp ? 'Anklicken zum Installieren' : 'Anklicken zum Herunterladen';
+  return `⬆ Update verfügbar: Version ${v} (installiert: ${esc(upd.current)})  ·  ${how}  ·  ✕ blendet den Hinweis bis zur nächsten Version aus`;
+}
+
+function renderTicker() {
+  const t = $('#updateTicker');
+  const busyPhase = upd.phase === 'downloading' || upd.phase === 'installing';
+  const show = upd.available && (busyPhase || tickerForced || upd.skipped !== upd.version);
+  t.hidden = !show;
+  document.body.classList.toggle('has-ticker', show);
+  if (!show) return;
+  const text = tickerText();
+  const still = busyPhase || !!upd.error;
+  t.className = still ? 'still' : '';
+  t.innerHTML = `<button class="run" data-u="go" ${busyPhase ? 'disabled' : ''} aria-label="${text}"><span class="txt">${text}</span></button>
+    ${upd.notes && !busyPhase ? '<button class="tbtn" data-u="notes">Was ist neu?</button>' : ''}
+    ${busyPhase ? '' : `<button class="tx" data-u="close" title="Später (bis zur nächsten Version ausblenden)" aria-label="Später">${icon('close', 16)}</button>`}
+    ${upd.phase === 'downloading' ? `<div class="bar" style="width:${Math.round((upd.progress || 0) * 100)}%"></div>` : ''}`;
+  if (!still) startMarquee(t);
+  t.querySelector('[data-u=go]').onclick = installUpdate;
+  t.querySelector('[data-u=notes]')?.addEventListener('click', async () => {
+    const ok = await form({ title: `Neu in Version ${upd.version}`, text: `<div class="notes">${esc(upd.notes)}</div>`, ok: upd.inApp ? 'Jetzt updaten' : 'Herunterladen', cancel: 'Schließen', wide: true });
+    if (ok) installUpdate();
   });
-  bar.querySelector('[data-u=skip]').onclick = async () => {
-    state.settings = await echo.setSettings({ skippedVersion: r.version });
-    bar.hidden = true;
-  };
-  bar.querySelector('[data-u=close]').onclick = () => (bar.hidden = true);
+  t.querySelector('[data-u=close]')?.addEventListener('click', async () => {
+    tickerForced = false;
+    state.settings = await echo.setSettings({ skippedVersion: upd.version });
+    upd.skipped = upd.version;
+    renderTicker();
+  });
+}
+
+/** Laufschrift von rechts nach links; Tempo unabhängig von der Textlänge (~60 px/s). */
+function startMarquee(t) {
+  const run = t.querySelector('.run');
+  const txt = t.querySelector('.txt');
+  requestAnimationFrame(() => {
+    const dist = run.clientWidth + txt.scrollWidth;
+    txt.style.setProperty('--from', `${run.clientWidth}px`);
+    txt.style.setProperty('--to', `${-txt.scrollWidth}px`);
+    txt.style.animationDuration = `${Math.max(6, dist / 60)}s`;
+  });
+}
+
+async function installUpdate() {
+  if (upd.phase === 'downloading' || upd.phase === 'installing') return;
+  const r = await echo.installUpdate();
+  if (r?.browser) toast('Die Setup-Datei wird im Browser geladen. Danach starten – deine Einstellungen bleiben erhalten.', 'info', 8000);
 }
 
 // ---------- Ansicht ----------
@@ -1424,7 +1466,7 @@ async function about() {
   const info = await echo.appInfo();
   const r = await form({
     title: 'Über EchoWP-Texter',
-    text: `${logo(64)}<br><b>EchoWP-Texter ${esc(info.version)}</b><br>PDF-Programm von EchoWP – privat für Jan und Familie.<br><br>Verwendet: Electron (MIT), pdf.js (Apache 2.0), PDFium (BSD-3, über @embedpdf/pdfium, MIT), pdf-lib (MIT), node-forge (BSD-3), tesseract.js (Apache 2.0), Anthropic SDK (MIT). Details in LIZENZEN.md.`,
+    text: `${logo(64)}<br><b>EchoWP-Texter</b><div class="verbig">Version ${esc(info.version)}</div>${upd.available ? `<p><b>Update verfügbar: Version ${esc(upd.version)}</b> – oben im gelben Laufband anklicken.</p>` : ''}PDF-Programm von EchoWP – privat für Jan und Familie.<br><br>Verwendet: Electron (MIT), pdf.js (Apache 2.0), PDFium (BSD-3, über @embedpdf/pdfium, MIT), pdf-lib (MIT), node-forge (BSD-3), tesseract.js (Apache 2.0), Anthropic SDK (MIT). Details in LIZENZEN.md.`,
     fields: [{ id: 'upd', label: 'Beim Start nach neuen Versionen suchen', type: 'checkbox', value: state.settings.updateCheck !== false }],
     ok: 'Schließen',
     cancel: null,
@@ -1683,7 +1725,25 @@ async function init() {
     setDirty(true);
   }
   window.__echoReady = true;
-  if (info.updateCheck && state.settings.updateCheck !== false) setTimeout(() => checkUpdates(false), info.test ? 200 : 4000);
+  showVersion(info.version);
+  echo.onUpdateState(setUpdateState);
+  if (info.update?.available) setUpdateState(info.update);
+  if (info.updated) toast(`EchoWP-Texter wurde auf Version ${info.version} aktualisiert.`, 'ok', 8000);
+  if (info.updateCheck && state.settings.updateCheck !== false) {
+    setTimeout(() => checkUpdates(false), info.test ? 200 : 4000);
+    // Läuft der PC tagelang, trotzdem einmal täglich nachsehen
+    setInterval(() => state.settings.updateCheck !== false && checkUpdates(false), 24 * 60 * 60 * 1000);
+  }
+}
+
+/** Versionsnummer gut sichtbar: oben neben dem Logo und rechts in der Statusleiste. */
+function showVersion(v) {
+  const chip = $('#verChip');
+  chip.textContent = `v${v}`;
+  chip.title = `EchoWP-Texter Version ${v} – anklicken für Info und Updates`;
+  chip.onclick = about;
+  $('#statusVer').textContent = `EchoWP-Texter ${v}`;
+  $('#statusVer').onclick = about;
 }
 
 function renderWelcomeRecent() {
@@ -1695,6 +1755,6 @@ function renderWelcomeRecent() {
 }
 
 // Für automatische Tests
-window.__echo = { state, viewer, eventBus, commands, loadPdf, runOp, currentBytes, setTool, regionDone, showSide, certSign, checkUpdates, phase3 };
+window.__echo = { state, viewer, eventBus, commands, loadPdf, runOp, currentBytes, setTool, regionDone, showSide, certSign, checkUpdates, phase3, updateState: () => upd };
 
 init();

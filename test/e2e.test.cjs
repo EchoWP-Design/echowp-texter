@@ -212,24 +212,56 @@ test('Signieren, Texterkennung, Lesezeichen, Kommentare, Update-Hinweis', { time
   fs.mkdirSync(userdata, { recursive: true });
   fs.writeFileSync(path.join(userdata, 'settings.json'), JSON.stringify({ certPath: certFile }));
 
-  // Falscher GitHub-Server mit einer neueren Version
+  // Falscher GitHub-Server mit einer neueren Version und einem (unechten) Setup
+  const setupBytes = Buffer.alloc(300000, 7);
+  const setupSha = require('node:crypto').createHash('sha256').update(setupBytes).digest('hex');
   const server = http.createServer((req, res) => {
+    if (req.url === '/setup.exe') {
+      res.writeHead(200, { 'content-length': setupBytes.length });
+      return res.end(setupBytes);
+    }
+    const base = `http://127.0.0.1:${server.address().port}`;
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://github.com/EchoWP-Design/echowp-texter/releases/tag/v9.9.9', body: 'Alles neu', assets: [] }));
+    res.end(JSON.stringify({
+      tag_name: 'v9.9.9',
+      html_url: 'https://github.com/EchoWP-Design/echowp-texter/releases/tag/v9.9.9',
+      body: 'Alles neu',
+      assets: [{ name: 'EchoWP-Texter-Setup.exe', browser_download_url: `${base}/setup.exe`, size: setupBytes.length, digest: `sha256:${setupSha}` }],
+    }));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const updDir = path.join(os.tmpdir(), 'EchoWP-Texter-Update');
+  fs.rmSync(updDir, { recursive: true, force: true });
 
-  const s = await launch({ ECHOWP_OPEN: file, ECHOWP_USERDATA: userdata, ECHOWP_UPDATE_URL: `http://127.0.0.1:${server.address().port}/latest` });
+  const s = await launch({ ECHOWP_OPEN: file, ECHOWP_USERDATA: userdata, ECHOWP_UPDATE_URL: `http://127.0.0.1:${server.address().port}/latest`, ECHOWP_UPDATE_DRYRUN: '1', TMPDIR: os.tmpdir() });
   const { win, app } = s;
   try {
     await win.waitForSelector('.page[data-page-number="1"] canvas', { timeout: 30000 });
 
-    // Update-Hinweis
-    await win.waitForSelector('#updateBar:not([hidden])', { timeout: 15000 });
-    assert.match(await win.locator('#updateBar').textContent(), /9\.9\.9/);
-    await shot(win, '10-update-hinweis');
-    await win.click('#updateBar [data-u="skip"]');
+    // Versionsnummer gut sichtbar (oben neben dem Logo und in der Statusleiste)
+    const version = require('../package.json').version;
+    assert.equal(await win.locator('#verChip').textContent(), `v${version}`);
+    assert.equal(await win.locator('#verChip').isVisible(), true);
+    assert.match(await win.locator('#statusVer').textContent(), new RegExp(version.replace(/\./g, '\\.')));
+
+    // Update-Laufband (wie EchoWP-Mail)
+    await win.waitForSelector('#updateTicker:not([hidden])', { timeout: 15000 });
+    assert.match(await win.locator('#updateTicker').textContent(), /Update verfügbar: Version 9\.9\.9/);
+    await shot(win, '10-update-laufband');
+    // ✕ blendet bis zur nächsten Version aus
+    await win.click('#updateTicker [data-u="close"]');
+    assert.equal(await win.locator('#updateTicker').isHidden(), true);
     assert.equal(await win.evaluate(() => window.__echo.state.settings.skippedVersion), '9.9.9');
+    // „Nach Updates suchen“ zeigt es wieder; Anklicken lädt das Setup und würde es installieren
+    await win.evaluate(() => window.__echo.checkUpdates(true));
+    await win.waitForSelector('#updateTicker:not([hidden])', { timeout: 15000 });
+    await win.click('#updateTicker [data-u="go"]');
+    await win.waitForFunction(() => window.__echo.updateState().phase === 'installing', null, { timeout: 30000 });
+    assert.match(await win.locator('#updateTicker').textContent(), /wird installiert/);
+    await shot(win, '10b-update-installiert');
+    const started = path.join(updDir, 'EchoWP-Texter-Setup.exe.start');
+    assert.equal(fs.readFileSync(started, 'utf8'), '/S --updated --force-run');
+    assert.deepEqual(fs.readFileSync(path.join(updDir, 'EchoWP-Texter-Setup.exe')), setupBytes);
 
     // Kommentarliste
     await win.click('.stab[data-side="comments"]');

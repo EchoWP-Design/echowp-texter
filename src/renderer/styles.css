@@ -62,6 +62,31 @@ body {
   overflow: hidden;
   user-select: none;
 }
+body.has-ticker { grid-template-rows: auto auto auto auto 1fr auto; }
+
+/* ---------- Update-Laufband (wie EchoWP-Mail: Schwarz auf Gelb, ganz oben) ---------- */
+#updateTicker { position: relative; display: flex; align-items: center; height: 30px; background: var(--yellow); color: var(--black); font-weight: 800; font-size: 14px; overflow: hidden; }
+#updateTicker button { color: var(--black); }
+#updateTicker .run { flex: 1; align-self: stretch; position: relative; overflow: hidden; background: none; border: 0; padding: 0; text-align: left; font-weight: 800; }
+#updateTicker .run:disabled { opacity: 1; cursor: default; }
+#updateTicker .txt { position: absolute; top: 0; bottom: 0; left: 0; display: flex; align-items: center; white-space: nowrap; animation: ticker linear infinite; }
+#updateTicker.still .txt { position: static; height: 100%; padding: 0 12px; animation: none; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 30px; }
+#updateTicker .run:hover .txt { animation-play-state: paused; }
+@keyframes ticker { from { transform: translateX(var(--from, 100vw)); } to { transform: translateX(var(--to, -100%)); } }
+@media (prefers-reduced-motion: reduce) {
+  #updateTicker .txt { position: static; height: 100%; padding: 0 12px; animation: none; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 30px; }
+}
+#updateTicker .tbtn { flex: none; background: var(--black); color: var(--yellow); border: 0; border-radius: 12px; padding: 2px 10px; margin: 0 4px; font-size: 12px; font-weight: 700; }
+#updateTicker .tx { flex: none; width: 40px; height: 30px; background: none; border: 0; display: inline-flex; align-items: center; justify-content: center; }
+#updateTicker .tx:hover, #updateTicker .run:hover:not(:disabled) { background: rgba(0, 0, 0, 0.08); }
+#updateTicker .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--black); transition: width 0.2s; }
+
+/* ---------- Versionsnummer ---------- */
+.verchip { margin-left: 4px; background: transparent; color: var(--yellow); border: 1.5px solid var(--yellow); border-radius: 11px; padding: 0 8px; font-size: 12px; font-weight: 800; line-height: 18px; letter-spacing: 0.02em; }
+.verchip:hover { background: var(--yellow); color: var(--black); }
+.statusver { background: none; border: 1px solid var(--line); border-radius: 10px; padding: 1px 9px; font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.statusver:hover { background: var(--hover); }
+.verbig { font-size: 22px; font-weight: 900; margin: 4px 0 10px; }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { opacity: 0.38; cursor: default; }
 input, select, textarea { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
@@ -163,12 +188,6 @@ body.side-wide.no-sidebar #workspace { grid-template-columns: 0 1fr auto; }
 .flashmark { position: absolute; z-index: 45; border: 3px solid var(--yellow); border-radius: 4px; box-shadow: 0 0 0 4px rgba(255, 212, 0, 0.35); pointer-events: none; animation: flash 1.6s ease-out forwards; }
 @keyframes flash { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
 .band-certsign { border-color: var(--yellow); background: rgba(255, 212, 0, 0.15); }
-#updateBar { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 8px; background: var(--black); color: #f2f2f2; padding: 6px 8px 6px 14px; border-radius: 22px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); font-size: 13px; white-space: nowrap; }
-#updateBar[hidden] { display: none; }
-#updateBar .ico { color: var(--yellow); flex: none; }
-#updateBar .btn.primary { background: var(--yellow); color: var(--black); border-color: var(--yellow); }
-#updateBar .btn:not(.primary) { background: transparent; color: #f2f2f2; border-color: #555; }
-#updateBar .ib { color: #f2f2f2; }
 .notes { white-space: pre-wrap; max-height: 50vh; overflow: auto; font-size: 13px; line-height: 1.5; }
 #sigBadge { display: flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 12px; padding: 1px 10px 1px 7px; font-size: 12px; font-weight: 600; background: var(--panel2); color: var(--text); }
 #sigBadge[hidden] { display: none; }

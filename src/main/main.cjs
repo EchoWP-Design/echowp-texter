@@ -12,7 +12,8 @@ const textedit = require('./engine/textedit.cjs');
 const forms = require('./engine/forms.cjs');
 const compare = require('./engine/compare.cjs');
 const exporter = require('./engine/export.cjs');
-const { checkForUpdate, safeUrl } = require('./updates.cjs');
+const updates = require('./updates.cjs');
+const { spawn } = require('node:child_process');
 const { Settings } = require('./settings.cjs');
 const { Ai } = require('./ai.cjs');
 const { TabManager } = require('./tabs.cjs');
@@ -107,6 +108,8 @@ function registerIpc() {
     darkSystem: nativeTheme.shouldUseDarkColors,
     test: isTest,
     updateCheck: !isTest || !!process.env.ECHOWP_UPDATE_URL,
+    updated: takeUpdatedFlag(),
+    update: updateState(),
   }));
   ipcMain.handle('app:confirmClose', (e) => {
     const t = tabs.tabOf(e.sender);
@@ -350,13 +353,16 @@ function registerIpc() {
   });
 
   // ---------- Updates ----------
-  ipcMain.handle('updates:check', () => checkForUpdate(app.getVersion()));
-  ipcMain.handle('updates:open', (_e, url) => shell.openExternal(safeUrl(url)));
+  ipcMain.handle('updates:check', (_e, manual) => checkUpdate(!!manual));
+  ipcMain.handle('updates:state', () => updateState());
+  ipcMain.handle('updates:install', () => installUpdate());
+  ipcMain.handle('updates:open', (_e, url) => shell.openExternal(updates.safeUrl(url)));
 
   ipcMain.handle('settings:get', () => settings.publicView());
   ipcMain.handle('settings:set', (_e, patch) => {
     const v = settings.update(patch || {});
     if ('theme' in (patch || {})) nativeTheme.themeSource = themeSource(v.theme);
+    if ('skippedVersion' in (patch || {})) broadcastUpdate();
     return v;
   });
   ipcMain.handle('settings:setApiKey', async (_e, key) => {
@@ -388,6 +394,138 @@ function registerIpc() {
   });
 }
 
+// ---------- Updates (Ablauf wie EchoWP-Mail) ----------
+// Ein gemeinsamer Zustand für alle Fenster/Tabs: geprüft wird höchstens alle 10 Minuten,
+// geladen wird nur einmal. Danach: alle Fenster schließen (fragt bei ungespeicherten
+// Änderungen nach), Setup still starten – es startet EchoWP-Texter neu.
+const upd = { info: null, checkedAt: 0, checking: null, phase: 'idle', progress: null, error: null, file: null, quitting: false };
+const UPDATE_DRYRUN = isTest && process.env.ECHOWP_UPDATE_DRYRUN === '1';
+let updatedFlag = process.argv.includes('--updated');
+
+function takeUpdatedFlag() {
+  const v = updatedFlag;
+  updatedFlag = false;
+  return v;
+}
+
+/** Wurde über das Setup installiert (nicht aus dem Quellordner gestartet)? Nur dann kann die App sich selbst aktualisieren. */
+function canSelfUpdate() {
+  if (UPDATE_DRYRUN) return true;
+  if (process.platform !== 'win32' || !app.isPackaged) return false;
+  return fs.existsSync(path.join(path.dirname(process.execPath), 'Uninstall EchoWP-Texter.exe'));
+}
+
+function updateState() {
+  const i = upd.info;
+  return {
+    current: app.getVersion(),
+    available: !!i,
+    version: i?.version || null,
+    notes: i?.notes || '',
+    url: i?.url || null,
+    phase: upd.phase,
+    progress: upd.progress,
+    error: upd.error,
+    inApp: canSelfUpdate(),
+    skipped: settings?.data.skippedVersion || '',
+  };
+}
+
+function broadcastUpdate() {
+  const s = updateState();
+  for (const t of tabs.tabs.values()) {
+    const wc = t.view.webContents;
+    if (!wc.isDestroyed()) wc.send('updates:state', s);
+  }
+}
+
+async function checkUpdate(manual) {
+  if (upd.checking) return upd.checking;
+  // Viele Tabs fragen beim Start alle nach – GitHub nur einmal fragen
+  if (!manual && upd.checkedAt && Date.now() - upd.checkedAt < 10 * 60 * 1000 && upd.lastResult) return upd.lastResult;
+  upd.checking = (async () => {
+    const r = await updates.checkForUpdate(app.getVersion());
+    if (r.ok) {
+      upd.checkedAt = Date.now();
+      upd.lastResult = r;
+      const before = upd.info?.version;
+      upd.info = r.available ? r : null;
+      if (upd.info?.version !== before) {
+        upd.file = null;
+        if (upd.phase !== 'downloading') upd.phase = 'idle';
+        upd.error = null;
+      }
+      broadcastUpdate();
+    }
+    return r;
+  })();
+  try {
+    return await upd.checking;
+  } finally {
+    upd.checking = null;
+  }
+}
+
+async function installUpdate() {
+  const r = upd.info;
+  if (!r) return { ok: false, error: 'Keine neue Version bekannt.' };
+  if (!canSelfUpdate()) {
+    // Aus dem Quellordner gestartet oder kein Windows: Download-Seite im Browser
+    shell.openExternal(updates.safeUrl(r.download || r.url));
+    return { ok: true, browser: true };
+  }
+  if (upd.phase === 'downloading' || upd.phase === 'installing') return { ok: true };
+  upd.error = null;
+  if (!upd.file || !fs.existsSync(upd.file)) {
+    upd.phase = 'downloading';
+    upd.progress = 0;
+    broadcastUpdate();
+    try {
+      upd.file = await updates.download(r.asset, path.join(app.getPath('temp'), 'EchoWP-Texter-Update'), {
+        onProgress: (p) => {
+          upd.progress = p;
+          broadcastUpdate();
+        },
+      });
+    } catch (err) {
+      upd.phase = 'idle';
+      upd.progress = null;
+      upd.error = err.message;
+      broadcastUpdate();
+      return { ok: false, error: err.message };
+    }
+  }
+  upd.phase = 'installing';
+  upd.progress = null;
+  broadcastUpdate();
+  if (UPDATE_DRYRUN) {
+    // Tests: nicht wirklich installieren, nur festhalten, dass es losginge
+    fs.writeFileSync(`${upd.file}.start`, updates.INSTALL_ARGS.join(' '));
+    return { ok: true };
+  }
+  upd.quitting = true;
+  tabs.closeAllWindows();
+  return { ok: true };
+}
+
+/** Schließen wurde abgebrochen (ungespeichertes Dokument): Update bleibt geladen und wartet. */
+tabs.onCloseCancelled = () => {
+  if (!upd.quitting) return;
+  upd.quitting = false;
+  upd.phase = 'ready';
+  broadcastUpdate();
+};
+
+function startInstaller() {
+  if (!upd.quitting || !upd.file || !fs.existsSync(upd.file)) return;
+  upd.quitting = false;
+  try {
+    spawn(upd.file, updates.INSTALL_ARGS, { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+  } catch (err) {
+    console.error('Setup ließ sich nicht starten:', err.message);
+  }
+}
+
 function themeSource(t) {
   return t === 'hell' ? 'light' : t === 'dunkel' ? 'dark' : 'system';
 }
@@ -413,4 +551,5 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => {
   ocr.shutdown();
+  startInstaller();
 });

@@ -118,6 +118,22 @@ void main() {
       expect(await checkForUpdate(client: down, current: '1.0.0'), isNull);
     });
 
+    test('passende APK je Prozessortyp, Build-Tag, Fehler verständlich', () async {
+      expect(apkFor(dartVersion: '3.10.0 (stable) on "android_arm64"'), 'EchoWP-Texter.apk');
+      expect(apkFor(dartVersion: '3.10.0 (stable) on "android_arm"'), 'EchoWP-Texter-alte-Geraete-32bit.apk');
+      final c = MockClient((_) async => http.Response(
+          jsonEncode(release('v1.3.0-build-80', ['EchoWP-Texter.apk', 'EchoWP-Texter-alte-Geraete-32bit.apk'])), 200));
+      final u = await fetchUpdate(client: c, current: '1.2.0', apkName: 'EchoWP-Texter-alte-Geraete-32bit.apk');
+      expect(u?.version, '1.3.0');
+      expect(u?.url, endsWith('/EchoWP-Texter-alte-Geraete-32bit.apk'));
+      final limited = MockClient((_) async => http.Response('{}', 403));
+      expect(() => fetchUpdate(client: limited, current: '1.0.0'), throwsA(isA<UpdateException>()));
+      final down = MockClient((_) async => throw const SocketException('offline'));
+      expect(
+          () => fetchUpdate(client: down, current: '1.0.0'),
+          throwsA(isA<UpdateException>().having((e) => e.message, 'message', contains('Internetverbindung'))));
+    });
+
     test('App-Version stimmt mit pubspec.yaml überein', () {
       final pub = File('pubspec.yaml').readAsStringSync();
       expect(RegExp(r'^version: ([0-9.]+)\+', multiLine: true).firstMatch(pub)!.group(1), appVersion);
