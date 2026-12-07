@@ -4,14 +4,7 @@
 const { app, ipcMain, dialog, shell, safeStorage, nativeTheme, nativeImage, Menu } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const ops = require('./engine/ops.cjs');
-const structure = require('./engine/structure.cjs');
-const sign = require('./engine/sign.cjs');
-const ocr = require('./engine/ocr.cjs');
-const textedit = require('./engine/textedit.cjs');
-const forms = require('./engine/forms.cjs');
-const compare = require('./engine/compare.cjs');
-const exporter = require('./engine/export.cjs');
+const { EngineHost } = require('./engine/host.cjs');
 const updates = require('./updates.cjs');
 const { spawn } = require('node:child_process');
 const { Settings } = require('./settings.cjs');
@@ -23,6 +16,8 @@ if (process.env.ECHOWP_USERDATA) app.setPath('userData', process.env.ECHOWP_USER
 
 let settings;
 let ai;
+/** PDF-Engine im Hilfsprozess (PDFium, Signatur, Texterkennung, Vergleich, Export) – siehe engine/host.cjs. */
+let engine;
 const tabs = new TabManager({ isTest });
 if (isTest) global.__echoTabs = tabs;
 
@@ -72,14 +67,9 @@ const OPS = [
   'listAnnotations', 'deleteAnnotation', 'setAnnotationText', 'getOutline', 'setOutline', 'verifySignatures',
   'listTextBlocks', 'editTextBlock', 'listFormFields', 'addFormField', 'removeFormField', 'fillFormFields',
 ];
-const ENGINE = {
-  ...ops,
-  ...structure,
-  verifySignatures: sign.verifySignatures,
-  listTextBlocks: textedit.listTextBlocks,
-  editTextBlock: textedit.editTextBlock,
-  ...forms,
-};
+// Zeitgrenzen (ohne Rückmeldung): Abfragen beim Anklicken kürzer, Texterkennung länger.
+const OP_IDLE_MS = { listTextBlocks: 30000, listFormFields: 30000, listAnnotations: 30000, getOutline: 30000, info: 30000 };
+const OCR_IDLE_MS = 300000;
 const CERT_FILTER = [{ name: 'Zertifikat (PFX/P12)', extensions: ['pfx', 'p12'] }];
 
 function certStatus() {
@@ -216,9 +206,8 @@ function registerIpc() {
 
   ipcMain.handle('pdf:op', async (_e, name, args, password) => {
     if (!OPS.includes(name)) throw new Error(`Unbekannte Operation: ${name}`);
-    const fn = ENGINE[name];
     try {
-      const result = await ops.withPassword(password || '', () => fn(...(args || [])));
+      const result = await engine.call('op', name, args || [], { password: password || '', idleMs: OP_IDLE_MS[name] });
       return { ok: true, result };
     } catch (err) {
       return { ok: false, error: err.message, code: err.code };
@@ -233,11 +222,11 @@ function registerIpc() {
     settings.setCertPath(r.filePaths[0]);
     return certStatus();
   });
-  ipcMain.handle('sign:certInfo', (_e, password) => {
+  ipcMain.handle('sign:certInfo', async (_e, password) => {
     const st = certStatus();
     if (!st.exists) return { ok: false, error: 'Kein Zertifikat ausgewählt oder Datei nicht gefunden.' };
     try {
-      return { ok: true, info: sign.p12Info(fs.readFileSync(st.path), password) };
+      return { ok: true, info: await engine.call('sign', 'p12Info', [fs.readFileSync(st.path), password]) };
     } catch (err) {
       return { ok: false, error: err.message };
     }
@@ -245,7 +234,7 @@ function registerIpc() {
   ipcMain.handle('sign:create', async (e, { name, email, password }) => {
     let pfx;
     try {
-      pfx = sign.createSelfSigned({ name, email, password });
+      pfx = await engine.call('sign', 'createSelfSigned', [{ name, email, password }]);
     } catch (err) {
       return { ok: false, error: err.message };
     }
@@ -264,7 +253,7 @@ function registerIpc() {
     const st = certStatus();
     if (!st.exists) return { ok: false, error: 'Kein Zertifikat ausgewählt oder Datei nicht gefunden.' };
     try {
-      const out = await sign.signPdf(bytes, { ...opts, p12: fs.readFileSync(st.path) });
+      const out = await engine.call('sign', 'signPdf', [bytes, { ...opts, p12: fs.readFileSync(st.path) }]);
       settings.update({ signReason: opts.reason || '', signLocation: opts.location || '' });
       return { ok: true, result: out };
     } catch (err) {
@@ -276,11 +265,13 @@ function registerIpc() {
   ipcMain.handle('ocr:run', async (e, bytes, opts, password) => {
     const wc = e.sender;
     try {
-      const result = await ops.withPassword(password || '', () =>
-        ocr.ocrPdf(bytes, opts || {}, (p) => {
+      const result = await engine.call('ocr', 'ocrPdf', [bytes, opts || {}], {
+        password: password || '',
+        idleMs: OCR_IDLE_MS,
+        onEvent: (p) => {
           if (!wc.isDestroyed()) wc.send('ocr:progress', p);
-        }),
-      );
+        },
+      });
       return { ok: true, result };
     } catch (err) {
       return { ok: false, error: err.message };
@@ -290,12 +281,16 @@ function registerIpc() {
   // ---------- Vergleichen ----------
   ipcMain.handle('compare:run', async (e, oldBytes, newBytes, opts = {}) => {
     try {
-      const r = await compare.compareDocs(oldBytes, newBytes, {
-        oldName: String(opts.oldName || 'Alt'),
-        newName: String(opts.newName || 'Neu'),
-        oldPassword: opts.oldPassword || undefined,
-        newPassword: opts.newPassword || undefined,
-      });
+      const r = await engine.call('compare', 'compareDocs', [
+        oldBytes,
+        newBytes,
+        {
+          oldName: String(opts.oldName || 'Alt'),
+          newName: String(opts.newName || 'Neu'),
+          oldPassword: opts.oldPassword || undefined,
+          newPassword: opts.newPassword || undefined,
+        },
+      ]);
       const t = tabs.tabOf(e.sender);
       tabs.openBytes(r.bytes, `Vergleich ${safeName(opts.oldName, 'Alt')} - ${safeName(opts.newName, 'Neu')}.pdf`, t?.host);
       return { ok: true, stats: r.stats, changes: r.changes.slice(0, 50) };
@@ -315,17 +310,21 @@ function registerIpc() {
     const written = [];
     try {
       const total = (opts.pages && opts.pages.length) || 0;
-      await ops.withPassword(password || '', () =>
-        exporter.renderPages(bytes, { pages: opts.pages, dpi: opts.dpi, png: !jpeg }, (p) => {
+      await engine.call('export', 'renderPages', [bytes, { pages: opts.pages, dpi: opts.dpi, png: !jpeg }], {
+        password: password || '',
+        // Jede fertige Seite kommt als Ereignis aus dem Hilfsprozess und wird hier gespeichert
+        onEvent: (p) => {
           const file = path.join(dir, `${base}_Seite-${String(p.index + 1).padStart(3, '0')}.${jpeg ? 'jpg' : 'png'}`);
           const data = jpeg
-            ? nativeImage.createFromBitmap(p.bgra, { width: p.width, height: p.height }).toJPEG(Math.max(30, Math.min(100, Number(opts.quality) || 90)))
+            ? nativeImage
+                .createFromBitmap(Buffer.from(p.bgra.buffer, p.bgra.byteOffset, p.bgra.byteLength), { width: p.width, height: p.height })
+                .toJPEG(Math.max(30, Math.min(100, Number(opts.quality) || 90)))
             : p.png;
           fs.writeFileSync(file, data);
           written.push(file);
           if (!wc.isDestroyed()) wc.send('export:progress', { done: written.length, total });
-        }),
-      );
+        },
+      });
       if (written[0]) shell.showItemInFolder(written[0]);
       return { ok: true, count: written.length, dir };
     } catch (err) {
@@ -341,7 +340,7 @@ function registerIpc() {
     if (r.canceled || !r.filePath) return { ok: false, canceled: true };
     const file = /\.docx$/i.test(r.filePath) ? r.filePath : `${r.filePath}.docx`;
     try {
-      const data = await ops.withPassword(password || '', () => exporter.toDocx(bytes, { title: safeName(name) }));
+      const data = await engine.call('export', 'toDocx', [bytes, { title: safeName(name) }], { password: password || '' });
       fs.writeFileSync(file, data);
       return { ok: true, path: file, name: path.basename(file) };
     } catch (err) {
@@ -532,7 +531,8 @@ function themeSource(t) {
 
 app.whenReady().then(() => {
   settings = new Settings(app.getPath('userData'), safeStorage);
-  ocr.setDataDir(path.join(app.getPath('userData'), 'tessdata'));
+  engine = new EngineHost({ ocrDir: path.join(app.getPath('userData'), 'tessdata') });
+  if (isTest) global.__echoEngine = engine;
   nativeTheme.themeSource = themeSource(settings.data.theme);
   ai = new Ai(
     () => settings.getApiKey(),
@@ -550,6 +550,6 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => {
-  ocr.shutdown();
+  engine?.shutdown();
   startInstaller();
 });

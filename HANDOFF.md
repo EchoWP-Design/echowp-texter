@@ -1,45 +1,46 @@
 # Übergabe
 
 ## Ziel der Sitzung
-Versionsnummer gut sichtbar machen und den Update-Ablauf von EchoWP-Mail übernehmen (Version 1.2.1,
-Windows und Android).
+Sicherheits- und Rechtsprüfung von 1.2.1 (nur Test), danach auf Jans Auftrag die Befunde 1–3 und 5 beheben
+(Version 1.2.2). Bericht: https://claude.ai/artifact/UxyV9bYcUXyUr2gKeWfdkr
 
 ## Erledigt
-- Windows: Versionsschild `v1.2.1` oben neben dem Logo (`#verChip`) und rechts in der Statusleiste (`#statusVer`),
-  beides öffnet „Info“ (zeigt Version groß und ggf. verfügbares Update).
-- `src/main/updates.cjs`: Release auswerten (Tag `v1.2.3` oder `v1.2.3-build-N`), Setup `EchoWP-Texter-Setup.exe`,
-  Download mit Fortschritt, Größe + SHA-256 (GitHub-`digest`, sonst `<setup>.sha256`/`SHA256SUMS.txt`; ohne Prüfsumme
-  Abbruch wie Mail), nur von `github.com/EchoWP-Design/echowp-texter/releases/download/`.
-- `main.cjs`: ein gemeinsamer Update-Zustand für alle Tabs/Fenster (`updates:state` wird an alle Tabs gesendet),
-  GitHub höchstens alle 10 Min. gefragt. Installieren: laden → alle Fenster schließen (Speichern-Rückfrage je Tab) →
-  bei `will-quit` Setup mit `/S --updated --force-run` starten (NSIS startet die App neu, mit `--updated` → Toast).
-  Bricht der Nutzer das Schließen ab, bleibt das Update geladen (Laufband „ist geladen – Anklicken zum Installieren“).
-  Selbst-Update nur, wenn `Uninstall EchoWP-Texter.exe` neben der EXE liegt; sonst Browser-Download.
-- Oberfläche: gelbes Laufband ganz oben (`#updateTicker`, Laufschrift, steht bei „Bewegung reduzieren“ still),
-  „Was ist neu?“, ✕ = bis zur nächsten Version ausblenden (`skippedVersion`), tägliche Prüfung.
-- Android (`mobile/lib/updater.dart`): `UpdateController` + `UpdateTickerFrame` + `Marquee` wie Mail, Laufband auf allen
-  Bildschirmen, Antippen öffnet die passende APK (arm64 / 32-Bit) im Browser, Versionsschild in der Kopfleiste,
-  Einstellungen mit „Nach Updates suchen“/„Jetzt updaten“ und Version groß. Build-Nummer per `TEXTER_BUILD`.
-- CI: Windows-Release hängt zusätzlich `EchoWP-Texter-Setup.exe.sha256` an; Android-Build setzt `TEXTER_BUILD`.
-- Tests: `test/updates.test.cjs` (6, u. a. Prüfsumme falsch/fehlt, Versionen gleich in package.json/pubspec/updater.dart/README),
-  e2e prüft Versionsschild, Laufband, ✕, Laden + Installationsstart (`ECHOWP_UPDATE_DRYRUN=1`).
-  Flutter: 22 Tests grün, `flutter analyze` ohne Befund (lokal Flutter 3.50.1).
+- **Signaturprüfung** (`src/main/engine/sign.cjs`): `chainTrusted` verlangt bei jedem Aussteller das CA-Kennzeichen und
+  Gültigkeit zum Signaturzeitpunkt; selbst signierte Zertifikate sind nie „vertrauenswürdig“. Neues Feld `certState`
+  (`ok` / `notYet` / `expired` / `expiredNow`) – nur `ok` kann vertrauenswürdig sein. `setTrustRoots()` nur für Tests.
+- **Anzeige** (`src/renderer/app.js`, `sigSummary`): Schild wird gelb „Signiert, danach geändert“, wenn keine Signatur
+  das ganze Dokument abdeckt. Texte entschärft („führt zu einer bekannten Stammstelle“, Sperrstatus wird nicht geprüft).
+- **PDF-Engine im Hilfsprozess**: `src/main/engine/worker.cjs` (Worker-Thread: PDFium, Signatur, Texterkennung,
+  Vergleich, Export) und `src/main/engine/host.cjs` (`EngineHost.call(mod, fn, args, { password, onEvent, idleMs })`).
+  `main.cjs` ruft die Engine nur noch darüber auf. Bricht PDFium ab (Dekompressionsbombe, rekursives Form-Objekt),
+  wird der Worker beendet und beim nächsten Aufruf neu gestartet; Fehlercode `ENGINE`. Zeitgrenze ohne Rückmeldung:
+  120 s (Abfragen beim Anklicken 30 s, Texterkennung 300 s), Fehlercode `TIMEOUT`. Fenster frieren nicht mehr ein.
+- **Vergleich** (`compare.cjs`): ab 300 Seitenpaaren zeigt der Bericht nebeneinander nur Seiten mit Unterschieden
+  (5.000 Seiten: 3,5 s statt über 8 Minuten); Hinweis steht auf der Übersichtsseite, `stats.pagesShown/pagesOmitted`.
+- **Electron 45.6.1** (vorher 45.5.0). Version 1.2.2 in package.json, pubspec.yaml, updater.dart, README.
+- Tests: neu `test/sicherheit.test.cjs` (gefälschte Kette, abgelaufene Zwischenstelle, angehängter Inhalt; Hilfsprozess:
+  Rückmeldungen, Passwort, Abbruch + Neustart, Zeitgrenze). Kern 52/52, e2e 4/4 lokal (Linux, xvfb) grün.
 
 ## Offen / nächster Schritt
-- Release `v1.2.0` wurde vor dem Merge angelegt und ist aus dem alten Stand (bc6ef7c) gebaut – ohne Versionsschild
-  und Laufband. Deshalb Version 1.2.1: PR mergen, dann Release `v1.2.1` anlegen. Das Update 1.2.0 → 1.2.1 läuft noch
-  über den alten Hinweis (Browser-Download), ab 1.2.1 installiert die App selbst.
-- Jan testet unter Windows mit dem ersten Release nach 1.2.1 (z. B. 1.2.2) das stille Installieren + Neustart.
+- PR mergen, **danach** Release `v1.2.2` anlegen. Damit kann Jan auch das stille Update 1.2.1 → 1.2.2 unter Windows testen.
+- Befund 4 (Update-Weg hängt nur am GitHub-Konto): Zwei-Faktor + Schutzregel für `main` (Jan, ohne Code); Setup mit
+  eigenem Schlüssel signieren und in der App prüfen; Testschalter (`ECHOWP_TEST`, `ECHOWP_UPDATE_URL`) im gepackten
+  Programm abschalten. Nicht beauftragt.
+- Entscheidung Jan: Repo/Releases sind öffentlich – so lassen (dann Lizenztexte ins Setup) oder Quelltext privat.
+- Niedrige Befunde aus dem Bericht: IPC-Dateipfade eingrenzen, Fuses/Berechtigungen, XFA aus, `window.__echo` nur im Test.
 - Phase 4: eigene Code-Signatur.
 
 ## Entscheidungen
-- Windows lädt und installiert in der App (wie Mail unter Windows), Android lädt über den Browser (wie Mail: keine
-  Installationsberechtigung, sonst Play Protect). Kein electron-updater (Teil-Updates hatte Jan abgelehnt).
-- Tags bleiben `v1.2.3`; `-build-N` wird nur toleriert.
+- Worker-Thread statt `utilityProcess`: läuft auch in `npm test` ohne Electron; tesseract.js nutzt dasselbe im asar.
+- Inzwischen abgelaufene Zertifikate zählen nicht als geprüft (ohne Zeitstempel ist die Signaturzeit nicht belegt).
+- Keine Sperrprüfung (OCSP/CRL) – bräuchte Netzwerkzugriff beim Öffnen; steht ehrlich im Dialog.
 
 ## Bekannte Probleme
-- Stilles Setup installiert in den bisherigen Ordner (aus der Registry); auf echtem Windows noch nicht ausprobiert.
-- Mehrere Fenster: bricht man das Schließen in einem ab, sind die anderen schon zu.
+- „Text bearbeiten“ auf Seiten mit über ~100.000 Textstücken bleibt langsam (PDFium); bricht jetzt nach 30 s sauber ab.
+- Ein Abbruch beendet den Worker für alle Tabs: gleichzeitig laufende Operationen anderer Tabs melden „bitte wiederholen“.
+- Bytes werden zwischen Fenster, Hauptprozess und Worker kopiert (300-MB-Datei: bis ~1,7 GB Arbeitsspeicher).
+- Der Worker im gepackten Programm (asar) ist nur über die CI (`test/packaged.test.cjs`, Windows) geprüft.
+- Stilles Setup unter echtem Windows weiterhin nicht ausprobiert.
 
 ## Zustand
-Branch `claude/project-thread-w9sjeo`, Version 1.2.1. Kern-Tests und e2e lokal (Linux, xvfb) grün.
+Branch `claude/project-thread-ws52tz`, Version 1.2.2. Kern-Tests und e2e lokal grün.

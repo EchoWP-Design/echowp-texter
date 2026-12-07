@@ -562,10 +562,18 @@ function checkCms(cmsDer, part1, part2) {
   const subject = parseDn(cert.subject);
   const issuer = parseDn(cert.issuer);
   const selfSigned = cert.subject === cert.issuer && cert.verify(cert.publicKey);
-  const trusted = chainTrusted(cert, certs);
   const when = signingTime || null;
   const validFrom = new Date(cert.validFrom);
   const validTo = new Date(cert.validTo);
+  // Gültigkeit: zum (vom Unterzeichner angegebenen) Signaturzeitpunkt und heute. Ohne Zeitstempel einer
+  // dritten Stelle ist die Signaturzeit nicht belegt – ein inzwischen abgelaufenes Zertifikat zählt daher nicht als geprüft.
+  const now = new Date();
+  const at = when && !Number.isNaN(when.getTime()) ? when : now;
+  let certState = 'ok';
+  if (at < validFrom) certState = 'notYet';
+  else if (at > validTo) certState = 'expired';
+  else if (now > validTo) certState = 'expiredNow';
+  const trusted = certState === 'ok' && !selfSigned && chainTrusted(cert, certs, at);
   return {
     intact: digestOk && sigOk,
     problems,
@@ -574,6 +582,7 @@ function checkCms(cmsDer, part1, part2) {
     issuer: issuer.CN || issuer.O || '',
     selfSigned,
     trusted,
+    certState,
     certValidFrom: validFrom.toISOString(),
     certValidTo: validTo.toISOString(),
     time: when ? when.toISOString() : undefined,
@@ -582,8 +591,13 @@ function checkCms(cmsDer, part1, part2) {
 }
 
 let roots = null;
-/** Vertrauenskette bis zu einer bekannten Stammzertifizierungsstelle (Mozilla-Liste in Node). */
-function chainTrusted(cert, embedded) {
+
+/** Nur für Tests: eigene Stammzertifikate (PEM) statt der eingebauten Liste; null stellt die Liste wieder her. */
+function setTrustRoots(pems) {
+  roots = pems ? pems.map((pem) => new crypto.X509Certificate(pem)) : null;
+}
+
+function loadRoots() {
   if (!roots) {
     roots = [];
     for (const pem of require('node:tls').rootCertificates) {
@@ -594,12 +608,28 @@ function chainTrusted(cert, embedded) {
       }
     }
   }
+  return roots;
+}
+
+const validAt = (c, at) => at >= new Date(c.validFrom) && at <= new Date(c.validTo);
+
+/**
+ * Vertrauenskette bis zu einer bekannten Stammzertifizierungsstelle (Mozilla-Liste in Node).
+ * Jeder Aussteller muss selbst Zertifikate ausstellen dürfen (CA-Kennzeichen) und zum Zeitpunkt [at] gültig sein –
+ * sonst könnte sich jeder mit einem gewöhnlichen Webseiten-Zertifikat ein Zertifikat auf fremden Namen ausstellen.
+ * Eine Sperrprüfung (zurückgezogene Zertifikate) findet nicht statt.
+ */
+function chainTrusted(cert, embedded, at = new Date()) {
+  const known = loadRoots();
   let cur = cert;
+  const seen = new Set();
   for (let depth = 0; depth < 8; depth++) {
-    const root = roots.find((r) => r.subject === cur.issuer && cur.verify(r.publicKey));
+    if (!validAt(cur, at) || seen.has(cur.fingerprint256)) return false;
+    seen.add(cur.fingerprint256);
+    const root = known.find((r) => r.subject === cur.issuer && r.ca && validAt(r, at) && cur.verify(r.publicKey));
     if (root) return true;
-    const next = embedded.find((c) => c !== cur && c.subject === cur.issuer && cur.verify(c.publicKey));
-    if (!next || next === cur) return false;
+    const next = embedded.find((c) => c !== cur && c.ca && c.subject === cur.issuer && cur.verify(c.publicKey));
+    if (!next) return false;
     cur = next;
   }
   return false;
@@ -623,4 +653,4 @@ function p12Info(data, password) {
   return info;
 }
 
-module.exports = { signPdf, verifySignatures, createSelfSigned, p12Info, SignError, pdfDate };
+module.exports = { signPdf, verifySignatures, createSelfSigned, p12Info, setTrustRoots, SignError, pdfDate };
