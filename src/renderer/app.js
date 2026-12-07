@@ -976,6 +976,8 @@ function sigSummary() {
   const list = state.signatures;
   if (!list.length) return null;
   if (list.some((x) => !x.intact)) return { cls: 'bad', text: 'Signatur ungültig' };
+  // Die zuletzt angebrachte Signatur muss das ganze Dokument abdecken – sonst wurde danach noch etwas angehängt.
+  if (!list.some((x) => x.coversAll)) return { cls: 'warn', text: 'Signiert, danach geändert' };
   if (list.every((x) => x.trusted)) return { cls: 'good', text: list.length > 1 ? `${list.length} gültige Signaturen` : 'Gültig signiert' };
   return { cls: 'warn', text: list.length > 1 ? `${list.length} Signaturen (Aussteller nicht geprüft)` : 'Signiert (Aussteller nicht geprüft)' };
 }
@@ -1001,10 +1003,12 @@ async function certVerify() {
       const lines = [];
       if (x.intact) lines.push(['good', 'Dokument seit dem Signieren unverändert']);
       for (const p of x.problems || []) lines.push(['bad', p]);
-      if (x.intact && !x.coversAll) lines.push(['warn', 'Danach wurden weitere Änderungen angehängt (z. B. eine weitere Signatur oder ausgefüllte Felder).']);
-      if (x.trusted) lines.push(['good', `Zertifikat von anerkannter Stelle (${x.issuer})`]);
+      if (x.intact && !x.coversAll) lines.push(['warn', 'Danach wurde noch etwas an die Datei angehängt (z. B. eine weitere Signatur, ausgefüllte Felder – oder geänderter Inhalt). Die Signatur gilt nur für den Stand davor.']);
+      if (x.certState === 'expired' || x.certState === 'notYet') lines.push(['bad', 'Das Zertifikat war zum Signaturzeitpunkt nicht gültig.']);
+      else if (x.certState === 'expiredNow') lines.push(['warn', 'Das Zertifikat ist inzwischen abgelaufen. Ohne Zeitstempel lässt sich nicht belegen, wann signiert wurde.']);
+      if (x.trusted) lines.push(['good', `Zertifikatskette führt zu einer bekannten Stammstelle (Aussteller: ${x.issuer}). Ob das Zertifikat gesperrt wurde, wird nicht geprüft.`]);
       else if (x.selfSigned) lines.push(['warn', 'Selbst ausgestelltes Zertifikat: nur so vertrauenswürdig wie der Unterzeichner. Fingerabdruck bei Bedarf persönlich vergleichen.']);
-      else if (x.issuer) lines.push(['warn', `Aussteller „${x.issuer}“ ist nicht in der Liste anerkannter Stellen.`]);
+      else if (x.issuer) lines.push(['warn', `Der Aussteller „${x.issuer}“ ließ sich nicht bis zu einer bekannten Stammstelle zurückverfolgen.`]);
       return `<div class="sigrow"><h3>${k + 1}. ${esc(x.signer || x.name || 'Unbekannt')}</h3>
         <ul class="siglines">${lines.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join('')}</ul>
         <small>Signiert: ${esc(fmt(x.time))}${x.reason ? ` · Grund: ${esc(x.reason)}` : ''}${x.location ? ` · Ort: ${esc(x.location)}` : ''}<br>

@@ -13,7 +13,7 @@ import 'store.dart';
 
 /// Version dieser App – muss zu `version:` in pubspec.yaml passen (Test prüft das).
 /// Beim Release setzt die CI beides aus dem Tag.
-const appVersion = '1.2.1';
+const appVersion = '1.2.2';
 
 /// Build-Nummer (GitHub-Lauf), wird beim Bauen per `--dart-define=TEXTER_BUILD=…` gesetzt.
 const appBuild = int.fromEnvironment('TEXTER_BUILD');

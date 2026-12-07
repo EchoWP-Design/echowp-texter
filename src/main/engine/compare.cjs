@@ -243,6 +243,8 @@ function pairPages(equal, oldWords, newWords, oldCount, newCount) {
 const RED = [225, 29, 72];
 const GREEN = [22, 163, 74];
 const GAP = 24;
+/** Ab so vielen Seitenpaaren zeigt der Bericht nur noch Seiten mit Unterschieden. */
+const MAX_PAIRS = 300;
 const HEAD = 34;
 
 function rectObj(m, x, y, w, h, rgb, alpha) {
@@ -298,6 +300,21 @@ async function compareDocs(oldBytes, newBytes, { oldName = 'Alt', newName = 'Neu
       newPages: B.pageCount,
     };
 
+    // Große Dokumente: nebeneinander nur die Seiten mit Unterschieden zeigen (PDFium wird beim Zusammenbauen
+    // sehr vieler Seiten überproportional langsam – 5.000 Seiten dauerten viele Minuten).
+    const changedOld = new Set();
+    const changedNew = new Set();
+    for (const c of changes) {
+      for (const w of c.old) changedOld.add(w.page);
+      for (const w of c.new) changedNew.add(w.page);
+    }
+    const differs = (pr) => pr.old == null || pr.new == null || changedOld.has(pr.old) || changedNew.has(pr.new);
+    const reduced = pairs.length > MAX_PAIRS;
+    const differing = reduced ? pairs.filter(differs) : pairs;
+    const shown = differing.slice(0, MAX_PAIRS);
+    stats.pagesShown = shown.length;
+    stats.pagesOmitted = pairs.length - shown.length;
+
     R = await Doc.create();
     const m = R.m;
     const tmp = R.malloc(32);
@@ -335,6 +352,13 @@ async function compareDocs(oldBytes, newBytes, { oldName = 'Alt', newName = 'Neu
         { size: 12, bold: true, after: 4 },
       );
       write('Rot = nur in der alten Fassung, grün = nur in der neuen Fassung. Verglichen wird der Text (nicht Bilder oder Layout).', { size: 9, color: '#555555', after: 12 });
+      if (reduced) {
+        const more = differing.length - shown.length;
+        write(
+          `Großes Dokument: Nebeneinander gezeigt werden nur die ${shown.length} Seiten mit Unterschieden${more > 0 ? ` (weitere ${more} Seiten mit Unterschieden wurden ausgelassen)` : ''}; unveränderte Seiten fehlen.`,
+          { size: 9, color: '#555555', after: 12 },
+        );
+      }
       const MAX = 400;
       for (const it of items.slice(0, MAX)) {
         write(it.head, { size: 10, bold: true, after: 0 });
@@ -354,7 +378,7 @@ async function compareDocs(oldBytes, newBytes, { oldName = 'Alt', newName = 'Neu
         for (const w of c.old) add(marks.old, w, c.type);
         for (const w of c.new) add(marks.new, w, c.type);
       }
-      for (const pr of pairs) {
+      for (const pr of shown) {
         const ow = pr.old != null ? a.pages[pr.old] : null;
         const nw = pr.new != null ? b.pages[pr.new] : null;
         const leftW = (ow || nw).width;
