@@ -592,3 +592,62 @@ test('Phase 3: Text im Absatz bearbeiten, Formularfeld anlegen, Vergleichen, Exp
     await app.close().catch(() => {});
   }
 });
+
+test('Drucken: eigener Druckdialog mit Seitenvorschau', { timeout: 120000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'echowp-druck-'));
+  const file = path.join(tmp, 'Druck.pdf');
+  const pd = await PDFDocument.create();
+  const f = await pd.embedFont(StandardFonts.HelveticaBold);
+  for (let i = 1; i <= 4; i++) {
+    const p = pd.addPage(i === 3 ? [842, 595] : [595, 842]);
+    p.drawText(`Seite ${i}`, { x: 60, y: p.getHeight() - 120, size: 60, font: f });
+  }
+  fs.writeFileSync(file, await pd.save());
+  const s = await launch({ ECHOWP_OPEN: file });
+  const { win } = s;
+  try {
+    await win.setViewportSize?.({ width: 1400, height: 900 });
+    await win.waitForSelector('.page[data-page-number="1"] canvas', { timeout: 30000 });
+    await win.keyboard.press('Control+p');
+    await win.waitForSelector('dialog.printdlg');
+    await win.waitForFunction(() => document.querySelector('dialog.printdlg')?.dataset.previewPage === '1');
+    assert.equal(await win.locator('#p_printer option').count() >= 1, true);
+    assert.match(await win.locator('#p_sum').textContent(), /4 Seiten · 4 Blatt/);
+    await shot(win, '30-druckvorschau');
+
+    // Seitenbereich mit Querformat-Seite: Vorschau blättern, automatische Drehung
+    await win.selectOption('#p_mode', 'range');
+    await win.fill('#p_range', '9');
+    assert.match(await win.locator('#p_err').textContent(), /nur 4 Seiten/);
+    assert.equal(await win.locator('#p_ok').isDisabled(), true);
+    await win.fill('#p_range', '2-3');
+    await win.fill('#p_copies', '2');
+    assert.match(await win.locator('#p_sum').textContent(), /2 Seiten × 2 Kopien · 4 Blatt/);
+    await win.click('#p_next');
+    await win.waitForFunction(() => document.querySelector('dialog.printdlg').dataset.previewPage === '3');
+    assert.match(await win.locator('#p_pos').textContent(), /2 von 2/);
+    await win.selectOption('#p_orient', 'landscape');
+    assert.equal(await win.locator('#p_paper.land').count(), 1);
+    await win.waitForTimeout(300);
+    await shot(win, '31-druckvorschau-quer');
+
+    // Drucken auf den Testdrucker (schreibt das Druckbild als PDF)
+    await win.selectOption('#p_printer', 'EchoWP-Testdrucker');
+    await win.click('#p_ok');
+    await win.waitForSelector('dialog.printdlg', { state: 'detached' });
+    const ud = await s.app.evaluate(({ app }) => app.getPath('userData'));
+    const pdfFile = path.join(ud, 'testdruck.pdf');
+    for (let i = 0; i < 100 && !fs.existsSync(pdfFile); i++) await new Promise((r) => setTimeout(r, 100));
+    const printed = await PDFDocument.load(fs.readFileSync(pdfFile));
+    assert.equal(printed.getPageCount(), 2);
+    const sz = printed.getPage(0).getSize();
+    assert.ok(sz.width > sz.height, 'Querformat');
+    const opts = JSON.parse(fs.readFileSync(path.join(ud, 'testdruck.json'), 'utf8'));
+    assert.equal(opts.copies, 2);
+    assert.equal(opts.silent, true);
+    assert.equal(opts.landscape, true);
+    assert.deepEqual(s.errors, []);
+  } finally {
+    await s.app.close().catch(() => {});
+  }
+});

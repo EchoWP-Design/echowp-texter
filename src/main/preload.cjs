@@ -27,6 +27,9 @@ contextBridge.exposeInMainWorld('echo', {
   saveText: (name, text) => invoke('file:saveText', name, text),
   pathForFile: (file) => webUtils.getPathForFile(file),
 
+  printers: () => invoke('print:printers'),
+  printRun: (o) => invoke('print:run', o),
+
   op: (name, args, password) => invoke('pdf:op', name, args, password),
 
   signStatus: () => invoke('sign:status'),

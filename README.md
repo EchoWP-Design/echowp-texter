@@ -5,7 +5,7 @@
 PDF-Programm für Windows und Android im EchoWP-Design: lesen, kommentieren, bearbeiten, schwärzen, unterschreiben –
 mit Menüband wie in Office und KI-Hilfe über Claude. Privat für Jan und Familie.
 
-**Aktuelle Version: 1.2.2**
+**Aktuelle Version: 1.2.3**
 
 ## Installieren (Windows 10/11)
 
@@ -23,13 +23,13 @@ Windows erlaubt das nur über die Einstellungen:
 
 ### Neue Version veröffentlichen (damit das Update-Laufband erscheint)
 
-Auf GitHub **Releases → Draft a new release** → bei „Choose a tag“ `v1.2.2` eintippen (immer `v` + Versionsnummer) →
-Titel z. B. „EchoWP-Texter 1.2.2“ → in die Beschreibung, was neu ist → **Publish release**. Nach ca. 5 Minuten hängt
+Auf GitHub **Releases → Draft a new release** → bei „Choose a tag“ `v1.2.3` eintippen (immer `v` + Versionsnummer) →
+Titel z. B. „EchoWP-Texter 1.2.3“ → in die Beschreibung, was neu ist → **Publish release**. Nach ca. 5 Minuten hängt
 GitHub Actions `EchoWP-Texter-Setup.exe` (mit Prüfsumme) und die Android-APKs an.
 
 ### Updates (wie bei EchoWP-Mail)
 
-Die Versionsnummer steht gut sichtbar oben neben dem Logo (z. B. **v1.2.2**) und rechts unten in der Statusleiste;
+Die Versionsnummer steht gut sichtbar oben neben dem Logo (z. B. **v1.2.3**) und rechts unten in der Statusleiste;
 anklicken öffnet die Info. Das Programm fragt beim Start und danach einmal täglich GitHub nach einer neuen Version.
 Gibt es eine, läuft oben ein **gelbes Laufband**. Anklicken lädt das Setup **im Programm** (mit Fortschritt und
 SHA-256-Prüfung), schließt alle Fenster (fragt bei ungespeicherten Änderungen nach), installiert still und startet
@@ -75,7 +75,7 @@ Den Text für `ANDROID_KEYSTORE_B64` erzeugt in PowerShell (Pfad anpassen, Ergeb
 
 | Bereich | Was geht |
 |---|---|
-| Anzeigen | Schnelle Anzeige, Seitenleiste mit Vorschaubildern, Zoom (Strg+Mausrad), Einzel-/Doppelseite, Suche mit Treffern, Hell/Dunkel, Drucken, **Tabs** wie bei Adobe (weitere PDFs öffnen als Tab, Tab per Ziehen aus der Leiste in ein eigenes Fenster lösen und wieder zurückziehen) |
+| Anzeigen | Schnelle Anzeige, Seitenleiste mit Vorschaubildern, Zoom (Strg+Mausrad), Einzel-/Doppelseite, Suche mit Treffern, Hell/Dunkel, **Drucken mit eigener Seitenvorschau** (Drucker, Kopien, Seitenbereich, Ausrichtung, Farbe, beidseitig), **Tabs** wie bei Adobe (weitere PDFs öffnen als Tab, Tab per Ziehen aus der Leiste in ein eigenes Fenster lösen und wieder zurückziehen) |
 | Kommentieren | Textmarker, Freihand, Textfeld, Bild-Stempel, Farben, Kommentare einbrennen |
 | Bearbeiten | **Vorhandenen Text direkt im Absatz bearbeiten** (Absatz anklicken, tippen, Text bricht neu um; Größe, Farbe, fett/kursiv), Text fest einfügen, Bereich ersetzen, Bild einfügen |
 | Formulare | Ausfüllen, **Felder anlegen** (Textfeld ein-/mehrzeilig, Kontrollkästchen, Auswahlliste, Optionsfelder als Gruppe, Pflichtfeld), Felder verwalten (ansteuern, löschen), **mit KI ausfüllen** (Claude schlägt Werte aus deinen Angaben vor, du prüfst vor dem Eintragen; Angaben auf Wunsch verschlüsselt gemerkt) |
