@@ -7,7 +7,7 @@ import { buildRibbon, setActive, setEnabled } from './ribbon.js';
 import { Thumbs } from './thumbs.js';
 import { AiPanel } from './ai-panel.js';
 import { drawSignature } from './signature.js';
-import { printDocument } from './print.js';
+import { printDialog } from './print.js';
 import { OutlinePanel, CommentsPanel } from './panels.js';
 import { initPhase3 } from './phase3.js';
 
@@ -1481,7 +1481,7 @@ async function about() {
 async function print() {
   if (!state.pdf) return;
   const pdf = state.pdf.annotationStorage.size ? await pdfjsLib.getDocument({ data: await currentBytes(), password: state.password || undefined }).promise : state.pdf;
-  await busy('Bereite Druck vor …', () => printDocument(pdf, $('#printContainer')));
+  await printDialog(pdf, { current: viewer.currentPageNumber || 1, box: $('#printContainer') });
 }
 
 // ---------- Ribbon ----------

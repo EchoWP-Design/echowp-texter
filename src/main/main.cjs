@@ -10,6 +10,7 @@ const { spawn } = require('node:child_process');
 const { Settings } = require('./settings.cjs');
 const { Ai } = require('./ai.cjs');
 const { TabManager } = require('./tabs.cjs');
+const printing = require('./print.cjs');
 
 const isTest = process.env.ECHOWP_TEST === '1';
 if (process.env.ECHOWP_USERDATA) app.setPath('userData', process.env.ECHOWP_USERDATA);
@@ -540,6 +541,7 @@ app.whenReady().then(() => {
   );
   Menu.setApplicationMenu(null);
   registerIpc();
+  printing.register(ipcMain, { isTest, userData: app.getPath('userData') });
   const files = pdfArgs(process.argv.slice(app.isPackaged ? 1 : 2));
   if (process.env.ECHOWP_OPEN) files.push(process.env.ECHOWP_OPEN);
   if (files.length) {
