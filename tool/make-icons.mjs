@@ -13,18 +13,20 @@ mkdirSync(out, { recursive: true });
 const Y = '#FFD400';
 const K = '#0A0A0A';
 
-const elephant = (c) => `<g fill="none" stroke="${c}" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+// Strichstärken: App-Symbol wie alle EchoWP-Apps 26/18, Auge r 13 (Angleichung 17.12.2026); PDF-Dateisymbol schmaler.
+const elephant = (c, w = 26, wb = 18, eye = 13) => `<g fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">
 <path d="M104 62 C 60 34, 18 80, 34 130 C 44 160, 74 170, 98 150"/>
 <path d="M104 62 C 132 40, 176 50, 182 92 C 186 120, 172 140, 160 160 C 150 178, 156 198, 176 196 C 192 194, 198 178, 194 164"/>
-<path d="M216 180 A 32 32 0 0 0 220 138" stroke-width="14"/></g><circle cx="150" cy="90" r="11" fill="${c}"/>`;
+<path d="M216 180 A 32 32 0 0 0 220 138" stroke-width="${wb}"/></g><circle cx="150" cy="90" r="${eye}" fill="${c}"/>`;
 
 // Dokument mit Eselsohr und Textzeilen (Produktzeichen „Texter“)
-const docSign = (fg, bg) => `<g transform="translate(300,300)">
+const docSign = (fg, bg) => `<g transform="translate(333.8,305.5) scale(0.918)">
 <path d="M0 8 Q0 0 8 0 H58 L86 28 V112 Q86 120 78 120 H8 Q0 120 0 112 Z" fill="${fg}" stroke="${bg}" stroke-width="14" stroke-linejoin="round" paint-order="stroke"/>
 <path d="M58 0 V22 Q58 28 64 28 H86" fill="none" stroke="${bg}" stroke-width="7" stroke-linejoin="round"/>
 <g stroke="${bg}" stroke-width="9" stroke-linecap="round"><path d="M16 52 H68"/><path d="M16 74 H68"/><path d="M16 96 H48"/></g></g>`;
 
-const logoGroup = (c) => `<g transform="translate(52,72) scale(1.3)">${elephant(c)}</g>`;
+// Gleicher Maßstab und gleiche Lage wie alle EchoWP-App-Symbole (1024er: scale 2.55, Mitte 142/140)
+const logoGroup = (c) => `<g transform="translate(74.95,77.5) scale(1.275)">${elephant(c)}</g>`;
 const round = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><circle cx="256" cy="256" r="256" fill="${K}"/>${logoGroup(Y)}${docSign(Y, K)}</svg>`;
 const square = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><rect width="512" height="512" rx="96" fill="${K}"/>${logoGroup(Y)}${docSign(Y, K)}</svg>`;
 // Dateisymbol für .pdf-Dateien im Explorer (Seite mit Eselsohr, Logo klein)
@@ -32,7 +34,7 @@ const fileIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" 
 <path d="M96 24 H340 L436 120 V472 Q436 488 420 488 H96 Q80 488 80 472 V40 Q80 24 96 24Z" fill="#fff" stroke="${K}" stroke-width="16" stroke-linejoin="round"/>
 <path d="M340 24 V104 Q340 120 356 120 H436" fill="#eee" stroke="${K}" stroke-width="16" stroke-linejoin="round"/>
 <rect x="80" y="330" width="356" height="110" fill="${K}"/><text x="258" y="413" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="88" fill="${Y}" text-anchor="middle">PDF</text>
-<g transform="translate(140,90) scale(0.85)">${elephant(K)}</g></svg>`;
+<g transform="translate(140,90) scale(0.85)">${elephant(K, 22, 14, 11)}</g></svg>`;
 
 writeFileSync(join(out, 'echowp-texter_symbol_rund.svg'), round);
 writeFileSync(join(out, 'echowp-texter_symbol_quadrat.svg'), square);
@@ -105,8 +107,8 @@ writeFileSync(join(root, 'branding', 'echowp-banner.png'), await page.screenshot
 // Vordergrund auf 70 % verkleinert: alles bleibt im sicheren Kreis (66 dp von 108 dp).
 const fgArt = (c, mono) => {
   const doc = mono
-    ? `<defs><mask id="m"><rect width="512" height="512" fill="#fff"/><g transform="translate(300,300)"><path d="M0 8 Q0 0 8 0 H58 L86 28 V112 Q86 120 78 120 H8 Q0 120 0 112 Z" fill="none" stroke="#000" stroke-width="14" stroke-linejoin="round"/><path d="M58 0 V22 Q58 28 64 28 H86" fill="none" stroke="#000" stroke-width="7"/><g stroke="#000" stroke-width="9" stroke-linecap="round"><path d="M16 52 H68"/><path d="M16 74 H68"/><path d="M16 96 H48"/></g></g></mask></defs>
-<g mask="url(#m)">${logoGroup(c)}<g transform="translate(300,300)"><path d="M0 8 Q0 0 8 0 H58 L86 28 V112 Q86 120 78 120 H8 Q0 120 0 112 Z" fill="${c}"/></g></g>`
+    ? `<defs><mask id="m"><rect width="512" height="512" fill="#fff"/><g transform="translate(333.8,305.5) scale(0.918)"><path d="M0 8 Q0 0 8 0 H58 L86 28 V112 Q86 120 78 120 H8 Q0 120 0 112 Z" fill="none" stroke="#000" stroke-width="14" stroke-linejoin="round"/><path d="M58 0 V22 Q58 28 64 28 H86" fill="none" stroke="#000" stroke-width="7"/><g stroke="#000" stroke-width="9" stroke-linecap="round"><path d="M16 52 H68"/><path d="M16 74 H68"/><path d="M16 96 H48"/></g></g></mask></defs>
+<g mask="url(#m)">${logoGroup(c)}<g transform="translate(333.8,305.5) scale(0.918)"><path d="M0 8 Q0 0 8 0 H58 L86 28 V112 Q86 120 78 120 H8 Q0 120 0 112 Z" fill="${c}"/></g></g>`
     : `${logoGroup(c)}${docSign(c, K)}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><g transform="translate(256,256) scale(0.7) translate(-256,-256)">${doc}</g></svg>`;
 };
