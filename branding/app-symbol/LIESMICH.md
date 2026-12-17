@@ -1,4 +1,4 @@
-# EchoWP-Texter – App-Symbol (Stand 29.11.2026)
+# EchoWP-Texter – App-Symbol (Stand 17.12.2026, Elefant an alle EchoWP-Apps angeglichen)
 
 Grundlage: rundes Elefanten-Logo (Corporate Design, `rund-elefant`), Gelb #FFD400 auf Schwarz #0A0A0A,
 Produktzeichen: Dokument mit Eselsohr und Textzeilen am Echo-Bogen, mit schwarzer Lücke zum Logo.
